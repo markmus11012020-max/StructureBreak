@@ -1,0 +1,82 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "structurebreak"
+version = "0.1.0"
+description = "BOS/CHoCH trading system for Binance USDM futures with volume profile, deterministic core and HITL AI assistant"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "sqlalchemy[asyncio]>=2.0",
+  "asyncpg>=0.30",
+  "alembic>=1.14",
+  "pgvector>=0.3",
+  "redis>=5.2",
+  "taskiq>=0.11",
+  "taskiq-redis>=0.3",
+  "httpx>=0.28",
+  "polars>=1.17",
+  "duckdb>=1.1",
+  "pyarrow>=18",
+  "numpy>=2.0",
+  "openai>=1.60",
+  "aiogram>=3.15",
+  "vkbottle>=4.4",
+  "structlog>=24.4",
+  "prometheus-fastapi-instrumentator>=7.0",
+  "pyotp>=2.9",
+  "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "respx>=0.22",
+  "ruff>=0.8",
+  "mypy>=1.13",
+]
+
+[tool.setuptools.packages.find]
+where = [
+  "packages/core",
+  "packages/data",
+  "apps/api",
+  "services/engine",
+  "services/execution",
+  "services/ai",
+  "services/notifier",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+  "packages/core",
+  "packages/data",
+  "apps/api",
+  "services/engine",
+  "services/execution",
+  "services/ai",
+  "services/notifier",
+]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = ["apps/web", "node_modules", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_ignores = true
+ignore_missing_imports = true
