@@ -113,6 +113,11 @@ python -m structurebreak_data.cli download-funding --symbol BTCUSDT --start 2024
 python -m structurebreak_data.cli download-funding --symbol PAXGUSDT --start 2025-06 --end 2026-11 --data-dir data
 ```
 
+В cockpit **Data manager** есть форма загрузки Binance Vision:
+symbol, timeframe, start/end (YYYY-MM). Задача создаёт `DataJob` и качает
+monthly Parquet в фоне; прогресс виден в UI. На production уже загружены
+BTCUSDT 1h (2024-01 → 2026-11) и PAXGUSDT 1h (2025-03 → 2026-11).
+
 ### Auth / multi-tenant
 
 ```bash

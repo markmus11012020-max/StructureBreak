@@ -120,6 +120,19 @@ ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak 
   `paper_approvals`, `notification_outbox`.
 - Чтобы остановить новые входы: cockpit **STOP TRADING** или `POST /api/v1/paper/stop`.
 
+## Данные
+
+- Каталог: `/opt/structurebreak/data` (volume `./data:/app/data`).
+- Загрузка: cockpit → **Data manager** → Download, или CLI внутри API:
+  ```bash
+  docker compose exec -T api python -m structurebreak_data.cli download \
+    --symbol BTCUSDT --timeframe 1h --start 2024-01 --end 2026-11 --data-dir data
+  ```
+- Задачи хранятся в `data_jobs`; прогресс виден в cockpit.
+- Если API перезапустился во время загрузки, задача может остаться в `running`;
+  проверьте `data_jobs` и перезапустите загрузку.
+- Уже загружено: BTCUSDT 1h 2024-01…2026-11, PAXGUSDT 1h 2025-03…2026-11.
+
 ## Уведомления
 
 - События пишутся в `events` и `notification_outbox`.
