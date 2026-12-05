@@ -375,6 +375,9 @@ def build_plan(
         return None, "position size is zero"
     if sizing.margin > equity * 0.4:
         return None, "margin per trade exceeds 40% of equity"
+    actual_risk = stop_distance * sizing.qty
+    if actual_risk > equity * 0.05:
+        return None, "minimum lot risk exceeds 5% of equity"
 
     liq = liquidation_price(entry, leverage, side=side)
     if side is Side.LONG and stop <= liq:
@@ -384,7 +387,6 @@ def build_plan(
 
     sign = 1.0 if side is Side.LONG else -1.0
     take_profit = entry + sign * stop_distance * rr
-    actual_risk = stop_distance * sizing.qty
     return (
         TradePlan(
             symbol=symbol,
