@@ -25,7 +25,13 @@ try {
 }
 
 scp -i "$env:USERPROFILE\.ssh\structurebreak_open" $archive deploy@38.180.147.17:/tmp/structurebreak-src.tgz
+if ($LASTEXITCODE -ne 0) {
+  throw "scp failed with exit code $LASTEXITCODE"
+}
 
 ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && rm -f /tmp/structurebreak-src.tgz && cd /opt/structurebreak && docker compose up -d --build $Services"
+if ($LASTEXITCODE -ne 0) {
+  throw "remote deploy failed with exit code $LASTEXITCODE"
+}
 
 Write-Host "sync complete"
