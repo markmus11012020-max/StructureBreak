@@ -22,5 +22,5 @@ echo "== containers"
 docker compose ps -a
 
 echo "== health"
-curl -sS http://127.0.0.1:8000/health || true
+docker compose exec -T api curl -sS 'http://127.0.0.1:8000/health' || true
 echo
