@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Chart from "./Chart";
 import {
-  createApproval,
-  decideApproval,
-  fetchApprovals,
+  approvePaperApproval,
+  closePaperPosition,
   fetchCandles,
   fetchDataCoverage,
   fetchHealth,
@@ -14,19 +13,23 @@ import {
   fetchLiveZones,
   fetchEngineEvaluation,
   fetchMarketContext,
-  fetchPositions,
-  fetchRisk,
+  fetchPaperEvents,
+  fetchPaperState,
   fetchSymbols,
   fetchZones,
   disableTotp,
   enableTotp,
   killSwitch,
+  rejectPaperApproval,
+  resetPaper,
   runBacktest,
   sendChat,
   setupTotp,
+  startPaper,
+  stopPaper,
+  updatePaperSettings,
 } from "./api";
 import type {
-  Approval,
   AuthUser,
   BacktestResult,
   Candle,
@@ -35,7 +38,9 @@ import type {
   EngineEvaluation,
   Health,
   MarketContext,
-  Position,
+  PaperEvent,
+  PaperPosition,
+  PaperState,
   Risk,
   SymbolInfo,
   Ticker,
@@ -167,8 +172,13 @@ export default function Cockpit({
   const [evaluation, setEvaluation] = useState<EngineEvaluation | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
-  const [position, setPosition] = useState<Position | null>(null);
-  const [risk, setRisk] = useState<Risk | null>(null);
+  const [paper, setPaper] = useState<PaperState | null>(null);
+  const [paperEvents, setPaperEvents] = useState<PaperEvent[]>([]);
+  const [paperBusy, setPaperBusy] = useState(false);
+  const [paperError, setPaperError] = useState<string | null>(null);
+  const [riskInput, setRiskInput] = useState("2");
+  const [leverageInput, setLeverageInput] = useState("10");
+  const [rrInput, setRrInput] = useState("2");
   const [health, setHealth] = useState<Health | null>(null);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [watch, setWatch] = useState<Record<string, { price: number; change: number }>>({});
@@ -202,8 +212,64 @@ export default function Cockpit({
   const [chatBusy, setChatBusy] = useState(false);
   const [backtest, setBacktest] = useState<BacktestResult | null>(null);
   const [backtestBusy, setBacktestBusy] = useState(false);
-  const [approvals, setApprovals] = useState<Approval[]>([]);
-  const [approvalBusy, setApprovalBusy] = useState(false);
+
+  const account = paper?.account ?? null;
+  const positions = paper?.positions ?? [];
+  const position: PaperPosition | null = positions[0] ?? null;
+  const risk: Risk | null = account
+    ? {
+        equity: account.equity,
+        risk_per_trade_pct: account.risk_pct,
+        max_risk_per_trade_pct: 5,
+        leverage_default: account.leverage,
+        leverage_max: 15,
+        max_portfolio_heat_pct: account.max_portfolio_heat_pct,
+        max_daily_loss_pct: account.max_daily_loss_pct,
+        max_drawdown_pct: account.max_drawdown_pct,
+        max_positions: account.max_positions,
+        portfolio_heat_pct: account.portfolio_heat_pct,
+        daily_pnl_pct: account.daily_pnl_pct,
+        drawdown_pct: account.drawdown_pct,
+      }
+    : null;
+
+  const refreshPaper = useCallback(async () => {
+    try {
+      const next = await fetchPaperState();
+      setPaper(next);
+      setPaperError(null);
+    } catch (exc) {
+      setPaperError(exc instanceof Error ? exc.message : "paper engine unavailable");
+    }
+  }, []);
+
+  const refreshPaperEvents = useCallback(async () => {
+    try {
+      setPaperEvents(await fetchPaperEvents(30));
+    } catch {
+      // event feed is optional
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshPaper();
+    void refreshPaperEvents();
+    const paperTimer = window.setInterval(() => void refreshPaper(), 5000);
+    const eventTimer = window.setInterval(() => void refreshPaperEvents(), 15000);
+    return () => {
+      window.clearInterval(paperTimer);
+      window.clearInterval(eventTimer);
+    };
+  }, [refreshPaper, refreshPaperEvents]);
+
+  useEffect(() => {
+    if (!paper) return;
+    setRiskInput(String(paper.account.risk_pct));
+    setLeverageInput(String(paper.account.leverage));
+    setRrInput(String(paper.account.rr));
+    // Only sync when the account is first loaded or settings change elsewhere.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paper?.account.id, paper?.account.risk_pct, paper?.account.leverage, paper?.account.rr]);
 
   const load = useCallback(async (sym: string) => {
     const started = performance.now();
@@ -252,14 +318,8 @@ export default function Cockpit({
           fetchZones(sym, timeframe),
         ]);
       }
-      const [nextPositions, nextRisk] = await Promise.all([
-        fetchPositions(sym),
-        fetchRisk(),
-      ]);
       setCandles(nextCandles);
       setZones(nextZones);
-      setPosition(nextPositions[0] ?? null);
-      setRisk(nextRisk);
       setLatency(Math.round(performance.now() - started));
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : "API unavailable");
@@ -371,23 +431,115 @@ export default function Cockpit({
     };
   }, [source, symbol, timeframe]);
 
-  const refreshApprovals = async () => {
-    try {
-      setApprovals(await fetchApprovals());
-    } catch {
-      setApprovals([]);
-    }
-  };
-
-  useEffect(() => {
-    void refreshApprovals();
-  }, []);
-
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 5000);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  const runPaperAction = async (action: () => Promise<PaperState>, message: string) => {
+    setPaperBusy(true);
+    setPaperError(null);
+    try {
+      const next = await action();
+      setPaper(next);
+      setToast(message);
+      void refreshPaperEvents();
+    } catch (exc) {
+      const text = exc instanceof Error ? exc.message : "paper action failed";
+      setPaperError(text);
+      setToast(text);
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  const onStartPaper = () => runPaperAction(startPaper, "Paper engine запущен");
+  const onStopPaper = () => runPaperAction(stopPaper, "Paper engine остановлен");
+
+  const onApprovePaper = async (id: string) => {
+    setPaperBusy(true);
+    try {
+      const result = await approvePaperApproval(id);
+      setPaper(result.state);
+      setToast("Вход подтверждён");
+      void refreshPaperEvents();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "approval failed");
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  const onRejectPaper = async (id: string) => {
+    setPaperBusy(true);
+    try {
+      const result = await rejectPaperApproval(id);
+      setPaper(result.state);
+      setToast("Вход отклонён");
+      void refreshPaperEvents();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "approval failed");
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  const onClosePaperPosition = async (id: string) => {
+    setPaperBusy(true);
+    try {
+      await closePaperPosition(id);
+      await refreshPaper();
+      setToast("Позиция закрыта");
+      void refreshPaperEvents();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "close failed");
+    } finally {
+      setPaperBusy(false);
+    }
+  };
+
+  const onSavePaperSettings = async () => {
+    const riskPct = Number(riskInput);
+    const leverage = Number(leverageInput);
+    const rr = Number(rrInput);
+    if (!Number.isFinite(riskPct) || riskPct < 0.5 || riskPct > 5) {
+      setToast("Risk должен быть 0.5–5%");
+      return;
+    }
+    if (!Number.isInteger(leverage) || leverage < 10 || leverage > 15) {
+      setToast("Плечо должно быть 10–15x");
+      return;
+    }
+    if (!Number.isFinite(rr) || rr < 1 || rr > 5) {
+      setToast("RR должен быть 1–5");
+      return;
+    }
+    await runPaperAction(
+      () => updatePaperSettings({ risk_pct: riskPct, leverage, rr }),
+      "Настройки paper engine сохранены",
+    );
+  };
+
+  const onResetPaper = async () => {
+    if (!window.confirm("Сбросить paper-счёт? Все виртуальные сделки будут удалены.")) return;
+    await runPaperAction(() => resetPaper(true), "Paper-счёт сброшен");
+  };
+
+  const onPaperFlatten = async () => {
+    if (!window.confirm("Закрыть все paper-позиции по рынку и остановить engine?")) return;
+    setPaperBusy(true);
+    try {
+      await killSwitch("flatten_all", true);
+      await refreshPaper();
+      setToast("Все paper-позиции закрыты, engine остановлен");
+      void refreshPaperEvents();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "kill switch failed");
+    } finally {
+      setPaperBusy(false);
+    }
+  };
 
   const candleLastPrice = candles.length ? candles[candles.length - 1].close : 0;
   const firstPrice = candles.length ? candles[0].close : 0;
@@ -447,44 +599,14 @@ export default function Cockpit({
     }
   };
 
-  const createDemoApproval = async () => {
-    setApprovalBusy(true);
-    try {
-      await createApproval({
-        action: "approve_entry",
-        reason: "H4 BULL / M15 BEAR — конфликт таймфреймов, требуется подтверждение",
-        payload: { symbol, side: "long", strategy: "BOS/CHoCH", confidence: 0.66 },
-        requested_by: "ai",
-        ttl_seconds: 300,
-      });
-      await refreshApprovals();
-      setToast("HITL-запрос создан");
-    } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "approval failed");
-    } finally {
-      setApprovalBusy(false);
-    }
-  };
-
-  const onDecideApproval = async (id: string, decision: "approve" | "reject") => {
-    setApprovalBusy(true);
-    try {
-      await decideApproval(id, decision);
-      await refreshApprovals();
-      setToast(decision === "approve" ? "Подтверждено" : "Отклонено");
-    } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "approval failed");
-    } finally {
-      setApprovalBusy(false);
-    }
-  };
-
   const onKillSwitch = async () => {
     if (!window.confirm("Остановить новые входы? Открытые позиции останутся под управлением.")) {
       return;
     }
     try {
       const result = await killSwitch("pause_new_entries");
+      await refreshPaper();
+      void refreshPaperEvents();
       setToast(result.message);
     } catch (exc) {
       setToast(exc instanceof Error ? exc.message : "kill switch failed");
@@ -569,7 +691,9 @@ export default function Cockpit({
             <div className="brand-name">STRUCTURE BREAK</div>
             <div className="brand-sub">BOS · CHoCH · VOLUME PROFILE</div>
           </div>
-          <span className="badge demo">DEMO</span>
+          <span className={`badge ${account?.is_running ? "live" : "soft"}`}>
+            {account?.halted ? "HALTED" : account?.is_running ? "PAPER" : "PAPER OFF"}
+          </span>
         </div>
 
         <div className="top-metrics">
@@ -928,19 +1052,41 @@ export default function Cockpit({
           {tab === "journal" && (
             <section className="panel-card">
               <span className="eyebrow">TRADE JOURNAL</span>
-              <h3>События и решения</h3>
-              {[
-                ["12:04", "ZONE", "BTCUSDT: зона проторговки, POC/VAH/VAL по живым свечам"],
-                ["12:05", "CONTEXT", "W1/D1/H4/H1/M15 обновлены из Binance"],
-                ["12:06", "AI", "Рекомендация: подтвердить или отклонить вход"],
-                ["12:07", "RISK", "Portfolio heat 2.0% · лимит 10%"],
-              ].map(([time, kind, text]) => (
-                <div className="journal-row" key={`${time}-${kind}`}>
-                  <span className="muted">{time}</span>
-                  <span className={`journal-kind ${kind.toLowerCase()}`}>{kind}</span>
-                  <span>{text}</span>
+              <h3>Paper-сделки и события</h3>
+              {(paper?.trades ?? []).slice(0, 8).map((trade) => (
+                <div className="journal-row" key={trade.id}>
+                  <span className="muted">
+                    {new Date(trade.closed_at).toLocaleString("ru-RU", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  <span className={`journal-kind ${trade.pnl >= 0 ? "trade" : "risk"}`}>
+                    {trade.side.toUpperCase()}
+                  </span>
+                  <span>
+                    {trade.symbol} · {trade.reason} · {moneyFmt.format(trade.pnl)} ·{" "}
+                    {trade.r_multiple.toFixed(2)}R
+                  </span>
                 </div>
               ))}
+              {paperEvents.slice(0, 10).map((event) => (
+                <div className="journal-row" key={event.id}>
+                  <span className="muted">
+                    {new Date(event.created_at).toLocaleTimeString("ru-RU", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  <span className={`journal-kind ${event.category}`}>{event.category.toUpperCase()}</span>
+                  <span>{event.title}{event.summary ? ` · ${event.summary}` : ""}</span>
+                </div>
+              ))}
+              {(paper?.trades.length ?? 0) === 0 && paperEvents.length === 0 && (
+                <p className="muted">Журнал пуст. Запустите paper engine.</p>
+              )}
             </section>
           )}
 
@@ -998,14 +1144,156 @@ export default function Cockpit({
               {totpError && <div className="auth-error">{totpError}</div>}
             </section>
           )}
+
+          {tab === "settings" && (
+            <section className="panel-card">
+              <span className="eyebrow">PAPER ENGINE</span>
+              <h3>Риск и параметры входа</h3>
+              <p className="muted">
+                Детерминированное ядро считает вход, SL по swing, TP по RR. Сделки виртуальные,
+                Binance trade API не используется.
+              </p>
+              <div className="settings-grid">
+                <label>
+                  Risk / trade, %
+                  <input
+                    inputMode="decimal"
+                    value={riskInput}
+                    onChange={(event) => setRiskInput(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Leverage, x
+                  <input
+                    inputMode="numeric"
+                    value={leverageInput}
+                    onChange={(event) => setLeverageInput(event.target.value)}
+                  />
+                </label>
+                <label>
+                  RR (1:N)
+                  <input
+                    inputMode="decimal"
+                    value={rrInput}
+                    onChange={(event) => setRrInput(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Timeframe
+                  <input value={account?.timeframe.toUpperCase() ?? "1H"} readOnly />
+                </label>
+              </div>
+              <div className="button-row">
+                <button className="primary-button" onClick={() => void onSavePaperSettings()} disabled={paperBusy}>
+                  Сохранить
+                </button>
+                <button className="danger-ghost" onClick={() => void onResetPaper()} disabled={paperBusy}>
+                  Сбросить счёт
+                </button>
+              </div>
+              <p className="muted">
+                Текущий equity: {account ? moneyFmt.format(account.equity) : "—"} · heat{" "}
+                {account ? pct(account.portfolio_heat_pct) : "—"} · лимит{" "}
+                {account ? `${account.max_portfolio_heat_pct}%` : "—"}
+              </p>
+            </section>
+          )}
         </main>
 
         <aside className="rightbar">
+          <section className="paper-card">
+            <div className="card-head compact">
+              <div>
+                <span className="eyebrow">PAPER ENGINE</span>
+                <h3>Виртуальный счёт</h3>
+              </div>
+              <span
+                className={`badge ${
+                  account?.halted ? "warn" : account?.is_running ? "live" : "soft"
+                }`}
+              >
+                {account?.halted ? "HALTED" : account?.is_running ? "RUNNING" : "STOPPED"}
+              </span>
+            </div>
+            {account ? (
+              <>
+                <div className="paper-equity">
+                  <strong>{moneyFmt.format(account.equity)}</strong>
+                  <span className={account.daily_pnl_pct >= 0 ? "positive" : "negative"}>
+                    {pct(account.daily_pnl_pct)} today
+                  </span>
+                </div>
+                <div className="paper-stats">
+                  <div>
+                    <span>Open PnL</span>
+                    <strong className={account.open_pnl >= 0 ? "positive" : "negative"}>
+                      {moneyFmt.format(account.open_pnl)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>Realized</span>
+                    <strong className={account.realized_pnl >= 0 ? "positive" : "negative"}>
+                      {moneyFmt.format(account.realized_pnl)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>Trades</span>
+                    <strong>{paper?.stats.trades_count ?? 0}</strong>
+                  </div>
+                  <div>
+                    <span>Win rate</span>
+                    <strong>{(paper?.stats.win_rate ?? 0).toFixed(0)}%</strong>
+                  </div>
+                </div>
+                {account.halted && (
+                  <div className="signal-conflict">HALTED: {account.halt_reason || "risk limit"}</div>
+                )}
+                {account.last_error && (
+                  <div className="paper-error">{account.last_error}</div>
+                )}
+                <div className="button-row">
+                  <button
+                    className="primary-button"
+                    onClick={() => void onStartPaper()}
+                    disabled={paperBusy || account.is_running}
+                  >
+                    Start
+                  </button>
+                  <button
+                    className="danger-ghost"
+                    onClick={() => void onStopPaper()}
+                    disabled={paperBusy || !account.is_running}
+                  >
+                    Stop
+                  </button>
+                  <button
+                    className="ghost-button"
+                    onClick={() => void onPaperFlatten()}
+                    disabled={paperBusy}
+                  >
+                    Flatten all
+                  </button>
+                </div>
+                <div className="paper-note">
+                  Виртуальные сделки · Binance USDⓈ-M public data · live execution OFF
+                </div>
+              </>
+            ) : (
+              <p className="muted">Загрузка paper-счёта…</p>
+            )}
+            {paperError && <div className="auth-error">{paperError}</div>}
+          </section>
+
           <section className="position-card">
             <div className="card-head compact">
               <div>
-                <span className="eyebrow">POSITION · DEMO</span>
-                <h3>{position ? `${position.symbol} ${position.side.toUpperCase()}` : "Нет позиции"}</h3>
+                <span className="eyebrow">POSITION · PAPER</span>
+                <h3>
+                  {position
+                    ? `${position.symbol} ${position.side.toUpperCase()}`
+                    : "Нет позиции"}
+                  {positions.length > 1 ? ` +${positions.length - 1}` : ""}
+                </h3>
               </div>
               {position && <span className="badge soft">{position.leverage}x</span>}
             </div>
@@ -1025,25 +1313,31 @@ export default function Cockpit({
                 <div className="position-grid">
                   <div><span>Entry</span><strong>{priceFmt.format(position.entry_price)}</strong></div>
                   <div><span>Mark</span><strong>{priceFmt.format(position.mark_price)}</strong></div>
+                  <div><span>Stop</span><strong className="negative">{priceFmt.format(position.stop_price)}</strong></div>
+                  <div><span>TP</span><strong className="positive">{priceFmt.format(position.take_profit)}</strong></div>
                   <div><span>Liq</span><strong className="warning">{priceFmt.format(position.liquidation_price)}</strong></div>
                   <div><span>Distance</span><strong>{pct(position.distance_to_liq_pct)}</strong></div>
                   <div><span>Qty</span><strong>{position.qty}</strong></div>
                   <div><span>Margin</span><strong>{moneyFmt.format(position.margin)}</strong></div>
-                  <div><span>Funding</span><strong className="negative">{moneyFmt.format(position.funding)}</strong></div>
-                  <div><span>Mode</span><strong>isolated</strong></div>
                 </div>
                 <div className="liq-bar">
                   <div className="liq-bar-fill" style={{ width: `${Math.max(12, 100 - position.distance_to_liq_pct * 4)}%` }} />
                   <span>liq buffer {pct(position.distance_to_liq_pct)}</span>
                 </div>
                 <div className="button-row">
-                  <button className="ghost-button">Partial 50%</button>
-                  <button className="ghost-button">Move BE</button>
-                  <button className="danger-ghost">Close</button>
+                  <button
+                    className="danger-ghost"
+                    onClick={() => void onClosePaperPosition(position.id)}
+                    disabled={paperBusy}
+                  >
+                    Close position
+                  </button>
                 </div>
               </>
             ) : (
-              <p className="muted">Позиций нет. Демо-позиция появится при наличии данных.</p>
+              <p className="muted">
+                Paper-позиций нет. Запустите engine — вход появится при подтверждённом сигнале.
+              </p>
             )}
           </section>
 
@@ -1171,54 +1465,73 @@ export default function Cockpit({
                 <span className="eyebrow">HITL · APPROVALS</span>
                 <h3>Решения человека</h3>
               </div>
-              <span className={`badge ${approvals.length ? "warn" : "soft"}`}>{approvals.length}</span>
+              <span className={`badge ${(paper?.approvals.length ?? 0) ? "warn" : "soft"}`}>
+                {paper?.approvals.length ?? 0}
+              </span>
             </div>
-            {approvals.length === 0 && (
-              <p className="muted approval-empty">Нет ожидающих решений. Создайте демо-запрос.</p>
+            {(paper?.approvals.length ?? 0) === 0 && (
+              <p className="muted approval-empty">
+                Нет ожидающих решений. При неуверенном сигнале engine создаст запрос.
+              </p>
             )}
-            {approvals.slice(0, 3).map((approval) => (
+            {(paper?.approvals ?? []).slice(0, 3).map((approval) => (
               <div className="approval-item" key={approval.id}>
                 <div className="approval-head">
-                  <strong>{approval.action.replaceAll("_", " ").toUpperCase()}</strong>
-                  <span className="badge soft">{approval.status}</span>
+                  <strong>
+                    {approval.side.toUpperCase()} {approval.symbol}
+                  </strong>
+                  <span className="badge warn">
+                    {Math.round(approval.confidence * 100)}%
+                  </span>
                 </div>
-                <p>{approval.reason}</p>
+                <p>{approval.reasons.join("; ") || "HITL: confidence below auto threshold"}</p>
                 <div className="approval-meta">
-                  {String(approval.payload.symbol ?? "")} · {String(approval.payload.side ?? "")} ·
-                  by {approval.requested_by}
+                  {approval.timeframe.toUpperCase()} · entry{" "}
+                  {String(approval.payload.entry ?? "market")} · paper only
                 </div>
                 <div className="approval-actions">
                   <button
                     className="primary-button"
-                    onClick={() => void onDecideApproval(approval.id, "approve")}
-                    disabled={approvalBusy}
+                    onClick={() => void onApprovePaper(approval.id)}
+                    disabled={paperBusy}
                   >
                     Подтвердить
                   </button>
                   <button
                     className="danger-ghost"
-                    onClick={() => void onDecideApproval(approval.id, "reject")}
-                    disabled={approvalBusy}
+                    onClick={() => void onRejectPaper(approval.id)}
+                    disabled={paperBusy}
                   >
                     Отклонить
                   </button>
                 </div>
               </div>
             ))}
-            <button className="ghost-button approval-demo" onClick={() => void createDemoApproval()} disabled={approvalBusy}>
-              Создать HITL demo
-            </button>
           </section>
 
           <section className="event-card">
             <div className="card-head compact">
               <span className="eyebrow">EVENT FEED</span>
-              <span className="badge soft">VK + TG</span>
+              <span className="badge soft">PAPER</span>
             </div>
-            <div className="event-row"><span className="event-dot critical" /><span>Конфликт H4/M15</span><small>now</small></div>
-            <div className="event-row"><span className="event-dot warn" /><span>Зона проторговки обновлена</span><small>1m</small></div>
-            <div className="event-row"><span className="event-dot info" /><span>Volume profile пересчитан</span><small>2m</small></div>
-            <div className="event-row"><span className="event-dot info" /><span>Position: demo</span><small>5m</small></div>
+            {paperEvents.slice(0, 4).map((event) => (
+              <div className="event-row" key={event.id}>
+                <span
+                  className={`event-dot ${
+                    event.severity === "critical"
+                      ? "critical"
+                      : event.severity === "warning"
+                        ? "warn"
+                        : "info"
+                  }`}
+                />
+                <span>{event.title}</span>
+                <small>{new Date(event.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</small>
+              </div>
+            ))}
+            {paperEvents.length === 0 && (
+              <p className="muted approval-empty">Событий пока нет.</p>
+            )}
           </section>
         </aside>
       </div>
@@ -1228,7 +1541,7 @@ export default function Cockpit({
         <span>latency: {latency} ms</span>
         <span>DB: {health?.database ? "connected" : "demo fallback"}</span>
         <span>LLM: {health?.llm_configured ? "configured" : "not configured"}</span>
-        <span>data: synthetic / Binance Vision ready</span>
+        <span>market: Binance USDⓈ-M live · paper execution</span>
         <span className="statusbar-right">v0.1.0 · UTC {new Date().toISOString().slice(11, 19)}</span>
       </footer>
 

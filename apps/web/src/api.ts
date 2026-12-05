@@ -11,6 +11,8 @@ import type {
   EngineEvaluation,
   Health,
   MarketContext,
+  PaperEvent,
+  PaperState,
   Position,
   Risk,
   SymbolInfo,
@@ -160,6 +162,57 @@ export async function fetchPositions(symbol: string): Promise<Position[]> {
 
 export async function fetchRisk(): Promise<Risk> {
   return getJson<Risk>("/api/v1/risk");
+}
+
+export async function fetchPaperState(): Promise<PaperState> {
+  return getJson<PaperState>("/api/v1/paper/state");
+}
+
+export async function startPaper(): Promise<PaperState> {
+  return postJson<PaperState>("/api/v1/paper/start", {});
+}
+
+export async function stopPaper(): Promise<PaperState> {
+  return postJson<PaperState>("/api/v1/paper/stop", {});
+}
+
+export async function updatePaperSettings(params: {
+  risk_pct?: number;
+  leverage?: number;
+  rr?: number;
+  timeframe?: string;
+}): Promise<PaperState> {
+  return postJson<PaperState>("/api/v1/paper/settings", params);
+}
+
+export async function closePaperPosition(id: string): Promise<{ status: string; message: string }> {
+  return postJson<{ status: string; message: string }>(`/api/v1/paper/positions/${id}/close`, {});
+}
+
+export async function approvePaperApproval(
+  id: string,
+): Promise<{ status: string; state: PaperState }> {
+  return postJson<{ status: string; state: PaperState }>(
+    `/api/v1/paper/approvals/${id}/approve`,
+    {},
+  );
+}
+
+export async function rejectPaperApproval(
+  id: string,
+): Promise<{ status: string; state: PaperState }> {
+  return postJson<{ status: string; state: PaperState }>(
+    `/api/v1/paper/approvals/${id}/reject`,
+    {},
+  );
+}
+
+export async function fetchPaperEvents(limit = 40): Promise<PaperEvent[]> {
+  return getJson<PaperEvent[]>(`/api/v1/paper/events?limit=${limit}`);
+}
+
+export async function resetPaper(confirm = false): Promise<PaperState> {
+  return postJson<PaperState>("/api/v1/paper/reset", { confirm });
 }
 
 export async function sendChat(

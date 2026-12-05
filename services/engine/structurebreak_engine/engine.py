@@ -17,11 +17,31 @@ from structurebreak_core import (
     Zone,
     analyze_structure,
     assess_setup,
+    atr,
+    compute_volume_profile,
     confidence_score,
-    detect_conflict,
     detect_consolidation_zones,
+    detect_pair_conflict,
     zone_volume_profile,
 )
+
+
+def _active_zone(
+    zones: list[Zone],
+    candles: list[Candle],
+    price: float,
+    atr_value: float,
+    lookback: int = 240,
+) -> Zone | None:
+    """Nearest recent consolidation zone that price can still interact with."""
+    recent = [zone for zone in zones if zone.end_index >= len(candles) - lookback]
+    if not recent:
+        return None
+    zone = min(recent, key=lambda item: abs(item.midpoint - price))
+    max_distance = max(atr_value * 3.0, price * 0.02)
+    if abs(zone.midpoint - price) > max_distance:
+        return None
+    return zone
 
 
 @dataclass
@@ -71,17 +91,31 @@ class StrategyEngine:
             min_zone_bars=self.config.volume_profile.min_zone_bars,
             max_zone_range_atr=self.config.volume_profile.max_zone_range_atr,
         )
-        profile = None
-        if zones:
+        last = candles[-1]
+        atr_values = atr(candles, self.config.atr_period)
+        atr_value = atr_values[-1] if atr_values else max(last.high - last.low, 1e-9)
+        active_zone = _active_zone(zones, candles, last.close, atr_value)
+
+        profile: VolumeProfile | None = None
+        profile_source = "recent_range"
+        if active_zone is not None:
             profile = zone_volume_profile(
                 candles,
-                zones[-1],
+                active_zone,
+                bins=self.config.volume_profile.bins,
+                value_area=self.config.volume_profile.value_area,
+                close_weight=self.config.volume_profile.close_weight,
+            )
+            profile_source = "active_zone"
+        else:
+            segment = candles[-min(240, len(candles)) :]
+            profile = compute_volume_profile(
+                segment,
                 bins=self.config.volume_profile.bins,
                 value_area=self.config.volume_profile.value_area,
                 close_weight=self.config.volume_profile.close_weight,
             )
 
-        last = candles[-1]
         direction: str | None = None
         if structure.trend is Trend.BULL:
             direction = "long"
@@ -100,7 +134,7 @@ class StrategyEngine:
             last_event=structure.last_bos.type if structure.last_bos else None,
             confidence=0.7 if structure.last_bos else 0.3,
         )
-        conflict = detect_conflict({htf.timeframe: htf, ltf.timeframe: ltf})
+        conflict = detect_pair_conflict(htf, ltf)
 
         last_event = structure.events[-1] if structure.events else None
         recent_sweep = bool(
@@ -113,7 +147,11 @@ class StrategyEngine:
             and profile.val <= last.close <= profile.vah
             and abs(last.close - profile.poc) <= max((profile.vah - profile.val) * 0.2, 1e-9)
         )
-        poi_confluence = bool(zones) and bool(profile)
+        zone_buffer = atr_value * 0.25
+        poi_confluence = bool(
+            active_zone is not None
+            and active_zone.low - zone_buffer <= last.close <= active_zone.high + zone_buffer
+        )
         ltf_confirmed = bool(
             structure.last_bos
             and (structure.last_bos.direction == (1 if direction == "long" else -1))
@@ -142,9 +180,18 @@ class StrategyEngine:
             "symbol": symbol,
             "timeframe": timeframe,
             "close": last.close,
+            "atr": atr_value,
             "trend": structure.trend.value,
             "last_event": last_event.type.value if last_event else None,
             "zones": len(zones),
+            "profile_source": profile_source,
+            "active_zone": {
+                "low": active_zone.low,
+                "high": active_zone.high,
+                "touches": active_zone.touches,
+            }
+            if active_zone
+            else None,
             "profile": {
                 "poc": profile.poc,
                 "vah": profile.vah,

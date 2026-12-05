@@ -30,11 +30,30 @@ def detect_conflict(states: Mapping[str, TimeframeState]) -> Conflict | None:
     htf = _first_defined(states, ("1w", "1d", "4h", "1h"))
     ltf = _first_defined(states, ("15m", "5m"))
     if htf is None or ltf is None:
-        return None
+        defined = [
+            state
+            for state in states.values()
+            if state.trend is not Trend.UNDEFINED
+        ]
+        if len(defined) < 2:
+            return None
+        defined.sort(
+            key=lambda state: _TF_ORDER.index(state.timeframe)
+            if state.timeframe in _TF_ORDER
+            else len(_TF_ORDER)
+        )
+        htf, ltf = defined[0], defined[-1]
+    return detect_pair_conflict(htf, ltf)
 
+
+def detect_pair_conflict(
+    htf: TimeframeState, ltf: TimeframeState
+) -> Conflict | None:
+    """Compare an explicit HTF/LTF pair (for example 4h vs 1h)."""
+    if htf.trend is Trend.UNDEFINED or ltf.trend is Trend.UNDEFINED:
+        return None
     if htf.trend is ltf.trend:
         return None
-
     if {htf.trend, ltf.trend} == {Trend.BULL, Trend.BEAR}:
         severity = "high" if htf.timeframe in {"1w", "1d"} else "medium"
         return Conflict(
@@ -48,7 +67,6 @@ def detect_conflict(states: Mapping[str, TimeframeState]) -> Conflict | None:
                 "rule": "higher timeframe and lower timeframe disagree",
             },
         )
-
     return None
 
 

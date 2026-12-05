@@ -192,6 +192,88 @@ class Approval(TimestampMixin, Base):
     result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
+class PaperAccount(TimestampMixin, Base):
+    __tablename__ = "paper_accounts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), unique=True, index=True)
+    initial_equity: Mapped[float] = mapped_column(Numeric(38, 18), default=10_000)
+    risk_pct: Mapped[float] = mapped_column(Numeric(8, 4), default=2.0)
+    leverage: Mapped[int] = mapped_column(Integer, default=10)
+    rr: Mapped[float] = mapped_column(Numeric(8, 4), default=2.0)
+    timeframe: Mapped[str] = mapped_column(String(16), default="1h")
+    is_running: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    halted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    halt_reason: Mapped[str] = mapped_column(String(255), default="")
+    peak_equity: Mapped[float] = mapped_column(Numeric(38, 18), default=10_000)
+    last_cycle_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class PaperPosition(TimestampMixin, Base):
+    __tablename__ = "paper_positions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("paper_accounts.id"), index=True)
+    symbol: Mapped[str] = mapped_column(String(32), index=True)
+    side: Mapped[str] = mapped_column(String(8))
+    qty: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    entry_price: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    stop_price: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    take_profit: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    mark_price: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    liquidation_price: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    leverage: Mapped[int] = mapped_column(Integer, default=10)
+    margin: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    unrealized_pnl: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    unrealized_pnl_pct: Mapped[float] = mapped_column(Numeric(18, 8), default=0)
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)
+    reason: Mapped[str] = mapped_column(String(120), default="")
+    signal_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PaperTrade(TimestampMixin, Base):
+    __tablename__ = "paper_trades"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("paper_accounts.id"), index=True)
+    position_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(32), index=True)
+    side: Mapped[str] = mapped_column(String(8))
+    entry_price: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    exit_price: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    qty: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    pnl: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    pnl_pct: Mapped[float] = mapped_column(Numeric(18, 8), default=0)
+    fees: Mapped[float] = mapped_column(Numeric(38, 18), default=0)
+    r_multiple: Mapped[float] = mapped_column(Numeric(18, 8), default=0)
+    reason: Mapped[str] = mapped_column(String(120), default="")
+    signal_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    closed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PaperApproval(TimestampMixin, Base):
+    __tablename__ = "paper_approvals"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("paper_accounts.id"), index=True)
+    symbol: Mapped[str] = mapped_column(String(32), index=True)
+    timeframe: Mapped[str] = mapped_column(String(16), default="1h")
+    side: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    confidence: Mapped[float] = mapped_column(Numeric(8, 4), default=0)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    reasons_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class BacktestRun(TimestampMixin, Base):
     __tablename__ = "backtest_runs"
 

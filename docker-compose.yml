@@ -52,6 +52,24 @@ services:
       retries: 3
       start_period: 20s
 
+  paper-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "structurebreak_api.paper_worker"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-structurebreak}:${POSTGRES_PASSWORD:-structurebreak_dev}@db:5432/${POSTGRES_DB:-structurebreak}
+      APP_ENV: ${APP_ENV:-production}
+      PAPER_INTERVAL_SECONDS: ${PAPER_INTERVAL_SECONDS:-60}
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
   web:
     build:
       context: .

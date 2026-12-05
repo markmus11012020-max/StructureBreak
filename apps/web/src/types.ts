@@ -224,6 +224,105 @@ export interface EngineEvaluation {
   profile: Record<string, unknown> | null;
 }
 
+export interface PaperAccount {
+  id: string;
+  initial_equity: number;
+  equity: number;
+  peak_equity: number;
+  open_pnl: number;
+  realized_pnl: number;
+  daily_pnl_pct: number;
+  drawdown_pct: number;
+  risk_pct: number;
+  leverage: number;
+  rr: number;
+  timeframe: string;
+  is_running: boolean;
+  halted: boolean;
+  halt_reason: string;
+  portfolio_heat_pct: number;
+  max_positions: number;
+  max_portfolio_heat_pct: number;
+  max_daily_loss_pct: number;
+  max_drawdown_pct: number;
+  last_cycle_at: string | null;
+  last_error: string | null;
+}
+
+export interface PaperPosition {
+  id: string;
+  symbol: string;
+  side: string;
+  qty: number;
+  entry_price: number;
+  stop_price: number;
+  take_profit: number;
+  mark_price: number;
+  liquidation_price: number;
+  leverage: number;
+  margin: number;
+  unrealized_pnl: number;
+  unrealized_pnl_pct: number;
+  distance_to_liq_pct: number;
+  opened_at: string;
+}
+
+export interface PaperTrade {
+  id: string;
+  symbol: string;
+  side: string;
+  entry_price: number;
+  exit_price: number;
+  qty: number;
+  pnl: number;
+  pnl_pct: number;
+  r_multiple: number;
+  fees: number;
+  reason: string;
+  opened_at: string;
+  closed_at: string;
+}
+
+export interface PaperApproval {
+  id: string;
+  symbol: string;
+  timeframe: string;
+  side: string;
+  status: string;
+  confidence: number;
+  reasons: string[];
+  payload: Record<string, unknown>;
+  created_at: string;
+  expires_at: string | null;
+}
+
+export interface PaperStats {
+  trades_count: number;
+  win_rate: number;
+  profit_factor: number;
+  avg_r: number;
+  total_pnl: number;
+}
+
+export interface PaperState {
+  account: PaperAccount;
+  positions: PaperPosition[];
+  approvals: PaperApproval[];
+  trades: PaperTrade[];
+  stats: PaperStats;
+}
+
+export interface PaperEvent {
+  id: string;
+  severity: string;
+  category: string;
+  symbol: string | null;
+  title: string;
+  summary: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
 export interface DataCoverage {
   symbol: string;
   timeframe: string;

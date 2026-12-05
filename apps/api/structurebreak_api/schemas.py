@@ -156,6 +156,105 @@ class EngineEvaluationOut(BaseModel):
     profile: dict[str, Any] | None = None
 
 
+class PaperAccountOut(BaseModel):
+    id: str
+    initial_equity: float
+    equity: float
+    peak_equity: float
+    open_pnl: float
+    realized_pnl: float
+    daily_pnl_pct: float
+    drawdown_pct: float
+    risk_pct: float
+    leverage: int
+    rr: float
+    timeframe: str
+    is_running: bool
+    halted: bool
+    halt_reason: str = ""
+    portfolio_heat_pct: float
+    max_positions: int
+    max_portfolio_heat_pct: float
+    max_daily_loss_pct: float
+    max_drawdown_pct: float
+    last_cycle_at: datetime | None = None
+    last_error: str | None = None
+
+
+class PaperPositionOut(BaseModel):
+    id: str
+    symbol: str
+    side: str
+    qty: float
+    entry_price: float
+    stop_price: float
+    take_profit: float
+    mark_price: float
+    liquidation_price: float
+    leverage: int
+    margin: float
+    unrealized_pnl: float
+    unrealized_pnl_pct: float
+    distance_to_liq_pct: float
+    opened_at: datetime
+
+
+class PaperTradeOut(BaseModel):
+    id: str
+    symbol: str
+    side: str
+    entry_price: float
+    exit_price: float
+    qty: float
+    pnl: float
+    pnl_pct: float
+    r_multiple: float
+    fees: float
+    reason: str
+    opened_at: datetime
+    closed_at: datetime
+
+
+class PaperApprovalOut(BaseModel):
+    id: str
+    symbol: str
+    timeframe: str
+    side: str
+    status: str
+    confidence: float
+    reasons: list[str] = Field(default_factory=list)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime
+    expires_at: datetime | None = None
+
+
+class PaperStatsOut(BaseModel):
+    trades_count: int = 0
+    win_rate: float = 0.0
+    profit_factor: float = 0.0
+    avg_r: float = 0.0
+    total_pnl: float = 0.0
+
+
+class PaperStateOut(BaseModel):
+    account: PaperAccountOut
+    positions: list[PaperPositionOut] = Field(default_factory=list)
+    approvals: list[PaperApprovalOut] = Field(default_factory=list)
+    trades: list[PaperTradeOut] = Field(default_factory=list)
+    stats: PaperStatsOut = Field(default_factory=PaperStatsOut)
+
+
+class PaperSettingsRequest(BaseModel):
+    risk_pct: float | None = Field(default=None, ge=0.5, le=5.0)
+    leverage: int | None = Field(default=None, ge=1, le=20)
+    rr: float | None = Field(default=None, ge=1.0, le=5.0)
+    timeframe: str | None = None
+
+
+class PaperResetRequest(BaseModel):
+    confirm: bool = False
+
+
 class DataCoverageOut(BaseModel):
     symbol: str
     timeframe: str

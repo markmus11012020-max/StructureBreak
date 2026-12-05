@@ -5,12 +5,17 @@ import uuid
 
 from fastapi import APIRouter, Depends
 from openai import AsyncOpenAI
+from sqlalchemy.ext.asyncio import AsyncSession
 from structurebreak_core import StrategyConfig
 
 from .auth import get_current_user
 from .backtest_service import run_local_backtest
 from .config import get_settings
-from .demo import demo_candles, demo_facts, demo_position, demo_zones, symbol_list
+from .db import get_session
+from .demo import demo_candles, demo_facts, demo_zones, symbol_list
+from .models import User
+from .paper_service import kill_switch as paper_kill_switch
+from .paper_service import paper_state
 from .schemas import (
     AIChatRequest,
     AIChatResponse,
@@ -62,27 +67,57 @@ async def zones(symbol: str = "BTCUSDT", timeframe: str = "1h") -> list[ZoneOut]
 
 
 @router.get("/positions", response_model=list[PositionOut])
-async def positions(symbol: str = "BTCUSDT") -> list[PositionOut]:
-    if settings.demo_mode:
-        return [demo_position(symbol)]
-    return []
+async def positions(
+    symbol: str | None = None,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[PositionOut]:
+    state = await paper_state(session, user.tenant_id)
+    result: list[PositionOut] = []
+    for item in state["positions"]:
+        if symbol and item["symbol"] != symbol.upper():
+            continue
+        result.append(
+            PositionOut(
+                id=item["id"],
+                symbol=item["symbol"],
+                side=item["side"],
+                qty=item["qty"],
+                entry_price=item["entry_price"],
+                mark_price=item["mark_price"],
+                liquidation_price=item["liquidation_price"],
+                leverage=item["leverage"],
+                unrealized_pnl=item["unrealized_pnl"],
+                unrealized_pnl_pct=item["unrealized_pnl_pct"],
+                funding=0.0,
+                margin=item["margin"],
+                distance_to_liq_pct=item["distance_to_liq_pct"],
+                is_demo=False,
+            )
+        )
+    return result
 
 
 @router.get("/risk", response_model=RiskOut)
-async def risk() -> RiskOut:
+async def risk(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> RiskOut:
+    state = await paper_state(session, user.tenant_id)
+    account = state["account"]
     return RiskOut(
-        equity=10_000.0,
-        risk_per_trade_pct=settings.risk_default_pct,
+        equity=account["equity"],
+        risk_per_trade_pct=account["risk_pct"],
         max_risk_per_trade_pct=settings.risk_max_pct,
-        leverage_default=settings.leverage_default,
+        leverage_default=account["leverage"],
         leverage_max=settings.leverage_max,
-        max_portfolio_heat_pct=settings.max_portfolio_heat_pct,
-        max_daily_loss_pct=settings.max_daily_loss_pct,
-        max_drawdown_pct=settings.max_drawdown_pct,
-        max_positions=settings.max_positions,
-        portfolio_heat_pct=2.0,
-        daily_pnl_pct=0.0,
-        drawdown_pct=0.0,
+        max_portfolio_heat_pct=account["max_portfolio_heat_pct"],
+        max_daily_loss_pct=account["max_daily_loss_pct"],
+        max_drawdown_pct=account["max_drawdown_pct"],
+        max_positions=account["max_positions"],
+        portfolio_heat_pct=account["portfolio_heat_pct"],
+        daily_pnl_pct=account["daily_pnl_pct"],
+        drawdown_pct=account["drawdown_pct"],
     )
 
 
@@ -142,17 +177,23 @@ async def ai_chat(request: AIChatRequest) -> AIChatResponse:
 
 
 @router.post("/kill-switch", response_model=KillSwitchResponse)
-async def kill_switch(request: KillSwitchRequest) -> KillSwitchResponse:
-    if request.scope == "flatten_all" and not request.confirm:
-        return KillSwitchResponse(
-            status="confirmation_required",
-            scope=request.scope,
-            message="flatten_all requires confirm=true and 2FA in production",
-        )
+async def kill_switch(
+    request: KillSwitchRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> KillSwitchResponse:
+    result = await paper_kill_switch(
+        session, user.tenant_id, request.scope, request.confirm
+    )
     return KillSwitchResponse(
-        status="accepted",
+        status=str(result["status"]),
         scope=request.scope,
-        message="Demo mode: kill switch accepted; no exchange order was sent.",
+        message=(
+            f"Paper engine stopped · closed {result['closed']} · "
+            f"rejected approvals {result['rejected']}"
+            if result["status"] == "accepted"
+            else "flatten_all requires confirm=true"
+        ),
     )
 
 

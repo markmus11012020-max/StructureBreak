@@ -12,6 +12,17 @@ def test_conflict_between_htf_and_ltf() -> None:
     assert conflict.severity == "medium"
 
 
+def test_conflict_between_4h_and_1h_pair() -> None:
+    from structurebreak_core.conflicts import detect_pair_conflict
+
+    conflict = detect_pair_conflict(
+        TimeframeState("4h", Trend.BULL, confidence=0.8),
+        TimeframeState("1h", Trend.BEAR, confidence=0.7),
+    )
+    assert conflict is not None
+    assert conflict.conflict_type == "htf_bull_vs_ltf_bear"
+
+
 def test_no_conflict_when_aligned() -> None:
     states = {
         "1d": TimeframeState("1d", Trend.BULL),

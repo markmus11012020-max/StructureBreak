@@ -6,7 +6,7 @@ estimates. The AI layer must consume these facts and never replace them.
 """
 
 from .config import RiskConfig, StrategyConfig, VolumeProfileConfig
-from .conflicts import assess_setup, confidence_score, detect_conflict
+from .conflicts import assess_setup, confidence_score, detect_conflict, detect_pair_conflict
 from .models import (
     Candle,
     Conflict,
@@ -67,6 +67,7 @@ __all__ = [
     "compute_volume_profile",
     "confidence_score",
     "detect_conflict",
+    "detect_pair_conflict",
     "detect_consolidation_zones",
     "detect_swings",
     "liquidation_buffer",

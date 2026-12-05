@@ -11,7 +11,9 @@ from structurebreak_core import (
     Candle,
     StrategyConfig,
     TimeframeState,
+    Zone,
     analyze_structure,
+    compute_volume_profile,
     detect_conflict,
     detect_consolidation_zones,
     zone_volume_profile,
@@ -174,8 +176,9 @@ async def zones(
         min_zone_bars=config.volume_profile.min_zone_bars,
         max_zone_range_atr=config.volume_profile.max_zone_range_atr,
     )
+    recent = [zone for zone in detected if zone.end_index >= len(candles) - 240]
     result: list[ZoneOut] = []
-    for zone in detected[-8:]:
+    for zone in recent[-8:]:
         profile = zone_volume_profile(
             candles,
             zone,
@@ -184,4 +187,27 @@ async def zones(
             close_weight=config.volume_profile.close_weight,
         )
         result.append(ZoneOut.from_zone(zone, profile))
+
+    # Always expose a market-wide profile so POC/VAH/VAL are visible even when
+    # the market is trending and no tight consolidation exists.
+    segment = candles[-min(240, len(candles)) :]
+    if segment:
+        market_zone = Zone(
+            kind="market",
+            start_index=len(candles) - len(segment),
+            end_index=len(candles) - 1,
+            start_time=segment[0].timestamp,
+            end_time=segment[-1].timestamp,
+            low=min(candle.low for candle in segment),
+            high=max(candle.high for candle in segment),
+            touches=0,
+            volume=float(sum(candle.volume for candle in segment)),
+        )
+        profile = compute_volume_profile(
+            segment,
+            bins=config.volume_profile.bins,
+            value_area=config.volume_profile.value_area,
+            close_weight=config.volume_profile.close_weight,
+        )
+        result.append(ZoneOut.from_zone(market_zone, profile))
     return result
