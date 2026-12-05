@@ -385,7 +385,10 @@ async def live_cycle(session: AsyncSession, paper_account: PaperAccount) -> None
             risk_pct=min(_dec(paper_account.risk_pct), 2.0),
             leverage=paper_account.leverage,
             rr=_dec(paper_account.rr),
-            max_notional_cap=_dec(settings.max_notional_usdt),
+            max_notional_cap=min(
+                _dec(settings.max_notional_usdt),
+                equity * paper_account.leverage * 0.5,
+            ),
             confidence=candidate.confidence,
             timeframe=paper_account.timeframe,
             reasons=candidate.reasons,
@@ -544,6 +547,9 @@ async def execute_live_approval(
             max_notional=_dec(settings.max_notional_usdt),
         )
         qty = _floor_step(sizing.qty, step)
+        margin_cap_notional = equity * paper.leverage * 0.5
+        if qty * entry > margin_cap_notional:
+            qty = _floor_step(margin_cap_notional / entry, step)
         if qty <= 0:
             return True, False, "live position size is zero"
         if min_notional > 0 and qty * entry < min_notional:
