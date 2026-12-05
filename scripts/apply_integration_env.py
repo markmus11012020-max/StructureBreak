@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import secrets
 import shutil
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 ENV_PATH = Path("/opt/structurebreak/.env")
@@ -47,7 +47,7 @@ def main() -> None:
             continue
         updates[key] = value
 
-    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     backup = ENV_PATH.with_name(f".env.bak.{timestamp}")
     shutil.copy2(ENV_PATH, backup)
     os.chmod(backup, 0o600)
