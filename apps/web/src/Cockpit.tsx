@@ -17,9 +17,12 @@ import {
   fetchRisk,
   fetchSymbols,
   fetchZones,
+  disableTotp,
+  enableTotp,
   killSwitch,
   runBacktest,
   sendChat,
+  setupTotp,
 } from "./api";
 import type {
   Approval,
@@ -34,6 +37,7 @@ import type {
   Risk,
   SymbolInfo,
   Ticker,
+  TOTPSetup,
   Zone,
 } from "./types";
 
@@ -168,7 +172,12 @@ export default function Cockpit({
   const [loading, setLoading] = useState(true);
   const [latency, setLatency] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"chart" | "backtest" | "data" | "journal">("chart");
+  const [tab, setTab] = useState<"chart" | "backtest" | "data" | "journal" | "settings">("chart");
+  const [totpEnabled, setTotpEnabled] = useState(user.totp_enabled);
+  const [totpSetup, setTotpSetup] = useState<TOTPSetup | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [totpBusy, setTotpBusy] = useState(false);
+  const [totpError, setTotpError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -457,6 +466,50 @@ export default function Cockpit({
     }
   };
 
+  const startTotpSetup = async () => {
+    setTotpBusy(true);
+    setTotpError(null);
+    try {
+      setTotpSetup(await setupTotp());
+      setTotpCode("");
+    } catch (exc) {
+      setTotpError(exc instanceof Error ? exc.message : "Не удалось создать 2FA");
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const confirmTotp = async () => {
+    setTotpBusy(true);
+    setTotpError(null);
+    try {
+      await enableTotp(totpCode);
+      setTotpEnabled(true);
+      setTotpSetup(null);
+      setTotpCode("");
+      setToast("2FA включён");
+    } catch (exc) {
+      setTotpError(exc instanceof Error ? exc.message : "Неверный код");
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const stopTotp = async () => {
+    setTotpBusy(true);
+    setTotpError(null);
+    try {
+      await disableTotp(totpCode);
+      setTotpEnabled(false);
+      setTotpCode("");
+      setToast("2FA отключён");
+    } catch (exc) {
+      setTotpError(exc instanceof Error ? exc.message : "Неверный код");
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
   const onRunBacktest = async () => {
     setBacktestBusy(true);
     try {
@@ -717,9 +770,9 @@ export default function Cockpit({
           </section>
 
           <section className="tabs">
-            {(["chart", "backtest", "data", "journal"] as const).map((item) => (
+            {(["chart", "backtest", "data", "journal", "settings"] as const).map((item) => (
               <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>
-                {{ chart: "Zones & Profile", backtest: "Backtest lab", data: "Data manager", journal: "Journal" }[item]}
+                {{ chart: "Zones & Profile", backtest: "Backtest lab", data: "Data manager", journal: "Journal", settings: "Settings" }[item]}
               </button>
             ))}
           </section>
@@ -852,8 +905,8 @@ export default function Cockpit({
               <span className="eyebrow">TRADE JOURNAL</span>
               <h3>События и решения</h3>
               {[
-                ["12:04", "ZONE", "BTCUSDT: зона проторговки 88 900–89 600, POC 89 150"],
-                ["12:05", "CONFLICT", "H4 BULL / M15 BEAR — авто-вход запрещён"],
+                ["12:04", "ZONE", "BTCUSDT: зона проторговки, POC/VAH/VAL по живым свечам"],
+                ["12:05", "CONTEXT", "W1/D1/H4/H1/M15 обновлены из Binance"],
                 ["12:06", "AI", "Рекомендация: подтвердить или отклонить вход"],
                 ["12:07", "RISK", "Portfolio heat 2.0% · лимит 10%"],
               ].map(([time, kind, text]) => (
@@ -863,6 +916,61 @@ export default function Cockpit({
                   <span>{text}</span>
                 </div>
               ))}
+            </section>
+          )}
+
+          {tab === "settings" && (
+            <section className="panel-card">
+              <span className="eyebrow">SECURITY</span>
+              <h3>Двухфакторная аутентификация</h3>
+              <p className="muted">
+                TOTP для входа. После включения пароль + код из приложения-аутентификатора.
+              </p>
+
+              {totpEnabled ? (
+                <div className="totp-box">
+                  <span className="badge live">2FA ON</span>
+                  <p className="muted">2FA включён. Для отключения введите текущий код.</p>
+                  <div className="chat-input-row">
+                    <input
+                      inputMode="numeric"
+                      placeholder="6-значный код"
+                      value={totpCode}
+                      onChange={(event) => setTotpCode(event.target.value)}
+                      maxLength={6}
+                    />
+                    <button className="danger-ghost" onClick={() => void stopTotp()} disabled={totpBusy || totpCode.length < 6}>
+                      Отключить
+                    </button>
+                  </div>
+                </div>
+              ) : totpSetup ? (
+                <div className="totp-box">
+                  <p className="muted">Добавьте секрет в Google Authenticator / Aegis / 1Password:</p>
+                  <code className="totp-secret">{totpSetup.secret}</code>
+                  <p className="muted">
+                    Или откройте ссылку: <a href={totpSetup.uri}>otpauth://</a>
+                  </p>
+                  <div className="chat-input-row">
+                    <input
+                      inputMode="numeric"
+                      placeholder="6-значный код"
+                      value={totpCode}
+                      onChange={(event) => setTotpCode(event.target.value)}
+                      maxLength={6}
+                    />
+                    <button className="primary-button" onClick={() => void confirmTotp()} disabled={totpBusy || totpCode.length < 6}>
+                      Включить 2FA
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button className="primary-button" onClick={() => void startTotpSetup()} disabled={totpBusy}>
+                  Настроить 2FA
+                </button>
+              )}
+
+              {totpError && <div className="auth-error">{totpError}</div>}
             </section>
           )}
         </main>

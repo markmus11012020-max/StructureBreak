@@ -896,6 +896,29 @@ h3 {
   line-height: 1.5;
 }
 
+.totp-box {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(11, 17, 25, 0.75);
+}
+
+.totp-secret {
+  display: block;
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid rgba(53, 194, 232, 0.3);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--cyan);
+  word-break: break-all;
+}
+
+.totp-box a {
+  color: var(--cyan);
+}
+
 .empty-card {
   grid-column: 1 / -1;
   padding: 18px;

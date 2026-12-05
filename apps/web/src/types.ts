@@ -4,6 +4,12 @@ export interface AuthUser {
   role: string;
   tenant_id: string;
   tenant_name: string;
+  totp_enabled: boolean;
+}
+
+export interface TOTPSetup {
+  secret: string;
+  uri: string;
 }
 
 export interface AuthResponse {

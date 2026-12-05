@@ -42,6 +42,7 @@ class User(TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="owner", nullable=False)
     totp_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     telegram_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     vk_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

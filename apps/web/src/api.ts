@@ -14,6 +14,7 @@ import type {
   Risk,
   SymbolInfo,
   Ticker,
+  TOTPSetup,
   Zone,
 } from "./types";
 
@@ -73,6 +74,18 @@ export async function fetchMe(): Promise<AuthUser> {
 
 export async function logout(): Promise<void> {
   await postJson<{ status: string }>("/api/v1/auth/logout", {});
+}
+
+export async function setupTotp(): Promise<TOTPSetup> {
+  return postJson<TOTPSetup>("/api/v1/auth/totp/setup", {});
+}
+
+export async function enableTotp(code: string): Promise<{ status: string }> {
+  return postJson<{ status: string }>("/api/v1/auth/totp/enable", { code });
+}
+
+export async function disableTotp(code: string): Promise<{ status: string }> {
+  return postJson<{ status: string }>("/api/v1/auth/totp/disable", { code });
 }
 
 export async function fetchHealth(): Promise<Health> {

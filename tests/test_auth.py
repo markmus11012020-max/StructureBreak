@@ -84,6 +84,43 @@ async def test_cookie_session_and_logout(client: AsyncClient) -> None:
     assert after_logout.status_code == 401
 
 
+async def test_totp_setup_enable_and_login(client: AsyncClient) -> None:
+    register = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "totp-setup@example.com", "password": "secret123"},
+    )
+    assert register.status_code == 200
+
+    setup = await client.post("/api/v1/auth/totp/setup")
+    assert setup.status_code == 200
+    secret = setup.json()["secret"]
+    assert "otpauth://" in setup.json()["uri"]
+
+    code = pyotp.TOTP(secret).now()
+    enabled = await client.post("/api/v1/auth/totp/enable", json={"code": code})
+    assert enabled.status_code == 200
+
+    me = await client.get("/api/v1/auth/me")
+    assert me.json()["totp_enabled"] is True
+
+    logout = await client.post("/api/v1/auth/logout")
+    assert logout.status_code == 200
+    without_code = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "totp-setup@example.com", "password": "secret123"},
+    )
+    assert without_code.status_code == 401
+    with_code = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "totp-setup@example.com",
+            "password": "secret123",
+            "totp_code": pyotp.TOTP(secret).now(),
+        },
+    )
+    assert with_code.status_code == 200
+
+
 async def test_tenant_limit_and_totp(client: AsyncClient) -> None:
     for index in range(3):
         response = await client.post(

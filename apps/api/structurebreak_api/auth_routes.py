@@ -74,6 +74,16 @@ class UserOut(BaseModel):
     role: str
     tenant_id: str
     tenant_name: str
+    totp_enabled: bool = False
+
+
+class TOTPSetupOut(BaseModel):
+    secret: str
+    uri: str
+
+
+class TOTPCodeRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=8)
 
 
 class TokenResponse(BaseModel):
@@ -102,6 +112,7 @@ async def _user_out(session: AsyncSession, user: User) -> UserOut:
         role=user.role,
         tenant_id=user.tenant_id,
         tenant_name=tenant.name if tenant else "",
+        totp_enabled=user.totp_enabled,
     )
 
 
@@ -136,6 +147,7 @@ async def register(
         password_hash=hash_password(request.password),
         role="owner",
         totp_secret=request.totp_secret,
+        totp_enabled=bool(request.totp_secret),
         is_active=True,
     )
     session.add(tenant)
@@ -173,7 +185,7 @@ async def login(
     if not user.is_active:
         _record_login_failure(limit_key)
         raise HTTPException(status_code=403, detail="user is inactive")
-    if user.totp_secret:
+    if user.totp_enabled and user.totp_secret:
         if not request.totp_code:
             _record_login_failure(limit_key)
             raise HTTPException(status_code=401, detail="totp_required")
@@ -194,6 +206,52 @@ async def login(
 async def logout(response: Response) -> dict[str, str]:
     response.delete_cookie("sb_access_token", path="/")
     return {"status": "ok"}
+
+
+@router.post("/totp/setup", response_model=TOTPSetupOut)
+async def totp_setup(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> TOTPSetupOut:
+    secret = pyotp.random_base32()
+    user.totp_secret = secret
+    user.totp_enabled = False
+    await session.commit()
+    return TOTPSetupOut(
+        secret=secret,
+        uri=pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="StructureBreak"),
+    )
+
+
+@router.post("/totp/enable")
+async def totp_enable(
+    request: TOTPCodeRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, str]:
+    if not user.totp_secret:
+        raise HTTPException(status_code=400, detail="run /totp/setup first")
+    if not pyotp.TOTP(user.totp_secret).verify(request.code, valid_window=1):
+        raise HTTPException(status_code=400, detail="invalid totp code")
+    user.totp_enabled = True
+    await session.commit()
+    return {"status": "enabled"}
+
+
+@router.post("/totp/disable")
+async def totp_disable(
+    request: TOTPCodeRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, str]:
+    if not user.totp_enabled or not user.totp_secret:
+        raise HTTPException(status_code=409, detail="totp is not enabled")
+    if not pyotp.TOTP(user.totp_secret).verify(request.code, valid_window=1):
+        raise HTTPException(status_code=400, detail="invalid totp code")
+    user.totp_enabled = False
+    user.totp_secret = None
+    await session.commit()
+    return {"status": "disabled"}
 
 
 @router.get("/me", response_model=UserOut)
