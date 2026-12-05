@@ -69,6 +69,7 @@ tests                    unit/integration
 - Детерминированное ядро: свинги, BOS/CHoCH, sweep, конфликт HTF/LTF, confidence, AUTO/HITL/NO_TRADE.
 - Baseline-бэктест: structural stop, RR 1:2/1:3, fees, slippage, partial TP, risk halt по drawdown.
 - FastAPI: demo/real candles, zones, positions, risk, backtests, AI chat, kill switch, HITL approvals.
+- Auth: регистрация/логин, JWT, bcrypt, TOTP, лимит 3 tenant.
 - React/Vite cockpit: график, зоны, профиль объёма, P&L/ликвидация, risk dashboard, AI-панель, approvals.
 - Binance execution connector (REST, testnet/prod, trade-only).
 - Notification fan-out VK + Telegram.
@@ -82,6 +83,21 @@ python -m structurebreak_data.cli inspect --symbol BTCUSDT --timeframe 1h --data
 python -m structurebreak_data.cli download-funding --symbol BTCUSDT --start 2024-01 --end 2024-03 --data-dir data
 python -m structurebreak_data.cli download-funding --symbol PAXGUSDT --start 2025-06 --end 2026-11 --data-dir data
 ```
+
+### Auth / multi-tenant
+
+```bash
+curl -X POST http://localhost:8000/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"owner@example.com","password":"secret123","tenant_name":"Owner"}'
+
+curl -X POST http://localhost:8000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"owner@example.com","password":"secret123"}'
+```
+
+JWT возвращается в `access_token`; `/api/v1/auth/me` проверяет токен.
+TOTP включается, если при регистрации передан `totp_secret`.
 
 ### Боты
 

@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     jwt_expires_minutes: int = 60
     cors_origins: str = "http://localhost:5173,http://localhost:8000"
     session_cookie_secure: bool = False
+    allow_public_registration: bool = True
+    max_tenants: int = 3
 
     binance_testnet: bool = True
     binance_fapi_base_url: str = "https://fapi.binance.com"
