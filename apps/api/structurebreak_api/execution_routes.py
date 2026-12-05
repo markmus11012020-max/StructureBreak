@@ -38,7 +38,7 @@ async def change_mode(
         if not request.totp_code:
             raise HTTPException(status_code=400, detail="totp_required")
         if not pyotp.TOTP(user.totp_secret).verify(request.totp_code, valid_window=1):
-            raise HTTPException(status_code=400, detail="invalid totp code")
+            raise HTTPException(status_code=400, detail="Неверный TOTP-код")
     try:
         result = await set_execution_mode(
             session,

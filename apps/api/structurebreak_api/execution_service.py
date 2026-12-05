@@ -122,16 +122,16 @@ async def set_execution_mode(
 
     if mode == "live":
         if confirm != "LIVE":
-            raise ValueError("type LIVE to enable real trading")
+            raise ValueError("Введите LIVE для включения реальной торговли")
         if live is None or not live.permissions_ok:
-            raise ValueError("connect a live Binance trade key first")
+            raise ValueError("Сначала подключите live-ключ Binance")
         if live.testnet:
-            raise ValueError("live mode requires a non-testnet Binance account")
+            raise ValueError("Для LIVE нужен live-ключ, не testnet")
         paper_positions = await _open_positions(session, paper.id)
         if paper_positions:
-            raise ValueError("close paper positions before switching to LIVE")
+            raise ValueError("Закройте paper-позиции перед включением LIVE")
         if await _live_open_positions(session, live.id):
-            raise ValueError("close live positions before re-arming LIVE")
+            raise ValueError("Закройте live-позиции перед повторным включением LIVE")
         pending_result = await session.execute(
             select(PaperApproval).where(
                 PaperApproval.account_id == paper.id,
@@ -183,7 +183,7 @@ async def set_execution_mode(
             severity="warning",
         )
     else:
-        raise ValueError("mode must be paper or live")
+        raise ValueError("Режим должен быть paper или live")
 
     settings.last_error = None
     await session.commit()
@@ -330,7 +330,7 @@ async def live_cycle(session: AsyncSession, paper_account: PaperAccount) -> None
         return
     live = await get_live_account(session, paper_account.tenant_id)
     if live is None:
-        settings.last_error = "live Binance account is not connected"
+        settings.last_error = "Live Binance-ключ не подключён"
         return
 
     try:
@@ -402,7 +402,7 @@ async def live_cycle(session: AsyncSession, paper_account: PaperAccount) -> None
         settings.last_error = None
         return
     if equity <= 0:
-        settings.last_error = "live equity is zero"
+        settings.last_error = "Live equity = 0"
         return
 
     for symbol in ("BTCUSDT", "PAXGUSDT"):
@@ -500,7 +500,7 @@ async def execute_live_approval(
         )
     )
     if approval is None:
-        return False, False, "approval not found"
+        return False, False, "Запрос не найден"
     payload = approval.payload_json or {}
     if payload.get("mode") != "live":
         return False, False, ""
@@ -509,9 +509,9 @@ async def execute_live_approval(
     if settings.mode != "live":
         approval.status = "rejected"
         approval.resolved_at = utcnow()
-        approval.payload_json = {**payload, "reject_reason": "live mode is off"}
+        approval.payload_json = {**payload, "reject_reason": "LIVE выключен"}
         await session.commit()
-        return True, False, "live mode is off"
+        return True, False, "LIVE выключен"
 
     if approval.status != "pending":
         return True, False, f"approval is {approval.status}"
@@ -523,11 +523,11 @@ async def execute_live_approval(
             approval.status = "expired"
             approval.resolved_at = utcnow()
             await session.commit()
-            return True, False, "approval expired"
+            return True, False, "Запрос истёк"
 
     live = await get_live_account(session, tenant_id)
     if live is None:
-        return True, False, "live Binance account is not connected"
+        return True, False, "Live Binance-ключ не подключён"
     paper = await get_or_create_account(session, tenant_id)
 
     try:
@@ -547,9 +547,9 @@ async def execute_live_approval(
         if existing is not None:
             approval.status = "rejected"
             approval.resolved_at = utcnow()
-            approval.payload_json = {**payload, "reject_reason": "position already open"}
+            approval.payload_json = {**payload, "reject_reason": "Позиция уже открыта"}
             await session.commit()
-            return True, False, "position already open"
+            return True, False, "Позиция уже открыта"
 
         ticker = await fetch_ticker_route(symbol)
         entry = ticker.last_price
@@ -562,20 +562,20 @@ async def execute_live_approval(
                 "reject_reason": "price moved more than 1.5%",
             }
             await session.commit()
-            return True, False, "price moved more than 1.5%; new approval required"
+            return True, False, "Цена ушла более чем на 1.5%; нужен новый запрос"
 
         stop = float(payload.get("stop") or 0)
         if stop <= 0:
-            return True, False, "approval has no stop"
+            return True, False, "В запросе нет стопа"
         if side is Side.LONG and stop >= entry:
-            return True, False, "invalid stop for long"
+            return True, False, "Некорректный стоп для ЛОНГ"
         if side is Side.SHORT and stop <= entry:
-            return True, False, "invalid stop for short"
+            return True, False, "Некорректный стоп для ШОРТ"
 
         tick, step, min_notional = await _filters(client, symbol)
         equity = await _live_equity(client)
         if equity <= 0:
-            return True, False, "live equity is zero"
+            return True, False, "Live equity = 0"
         position_side = await _position_side(client, side)
 
         risk_pct = min(_dec(paper.risk_pct), 2.0)
@@ -594,7 +594,7 @@ async def execute_live_approval(
         if qty * entry > margin_cap_notional:
             qty = _floor_step(margin_cap_notional / entry, step)
         if qty <= 0:
-            return True, False, "live position size is zero"
+            return True, False, "Размер live-позиции = 0"
         if min_notional > 0 and qty * entry < min_notional:
             approval.status = "rejected"
             approval.resolved_at = utcnow()
@@ -625,7 +625,7 @@ async def execute_live_approval(
                 f"notional below Binance minimum {min_notional:.2f} USDT",
             )
         if abs(entry - stop) * qty > equity * 0.05:
-            return True, False, "live risk exceeds 5% of equity"
+            return True, False, "Риск live-сделки превышает 5% капитала"
 
         await client.set_leverage(symbol, paper.leverage)
         try:
@@ -802,7 +802,7 @@ async def execute_live_approval(
             symbol=symbol,
         )
         await session.commit()
-        return True, False, f"Binance rejected: {exc.message}"
+        return True, False, f"Binance отклонил: {exc.message}"
     except Exception as exc:  # noqa: BLE001
         if entered:
             await _emergency_close(client, symbol, side, entry_raw, position_side)
@@ -822,7 +822,7 @@ async def execute_live_approval(
             symbol=symbol,
         )
         await session.commit()
-        return True, False, f"live execution failed: {type(exc).__name__}"
+        return True, False, f"Ошибка live-исполнения: {type(exc).__name__}"
     finally:
         await client.close()
 
@@ -832,7 +832,7 @@ async def close_live_position(
 ) -> tuple[bool, str]:
     live = await get_live_account(session, tenant_id)
     if live is None:
-        return False, "live Binance account is not connected"
+        return False, "Live Binance-ключ не подключён"
     try:
         api_key = decrypt_secret(live.api_key_encrypted)
         api_secret = decrypt_secret(live.api_secret_encrypted)
@@ -842,7 +842,7 @@ async def close_live_position(
     try:
         row = await _position_for(client, symbol.upper())
         if row is None:
-            return False, "no open exchange position"
+            return False, "Нет открытой позиции на бирже"
         qty = abs(float(row.get("positionAmt", 0) or 0))
         side = Side.LONG if float(row.get("positionAmt", 0)) > 0 else Side.SHORT
         position_side = row.get("positionSide")
@@ -879,9 +879,9 @@ async def close_live_position(
         await session.commit()
         return True, "closed"
     except BinanceAPIError as exc:
-        return False, f"Binance rejected: {exc.message}"
+        return False, f"Binance отклонил: {exc.message}"
     except Exception as exc:  # noqa: BLE001
-        return False, f"close failed: {type(exc).__name__}"
+        return False, f"Ошибка закрытия: {type(exc).__name__}"
     finally:
         await client.close()
 
@@ -891,7 +891,7 @@ async def flatten_live_positions(
 ) -> tuple[int, str]:
     live = await get_live_account(session, tenant_id)
     if live is None:
-        return 0, "live account is not connected"
+        return 0, "Live-счёт не подключён"
     symbols: set[str] = set()
     try:
         api_key = decrypt_secret(live.api_key_encrypted)

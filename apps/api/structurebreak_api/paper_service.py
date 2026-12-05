@@ -319,7 +319,7 @@ async def update_settings(
         account.rr = rr
     if timeframe is not None:
         if timeframe not in {"15m", "1h", "4h"}:
-            raise ValueError("timeframe must be 15m, 1h or 4h")
+            raise ValueError("Таймфрейм должен быть 15m, 1h или 4h")
         account.timeframe = timeframe
     await session.commit()
     return await paper_state(session, tenant_id)
@@ -342,7 +342,7 @@ def build_plan(
     facts: dict[str, Any],
 ) -> tuple[TradePlan | None, str]:
     if len(candles) < 40:
-        return None, "not enough candles"
+        return None, "Недостаточно свечей"
     atr_values = atr(candles, 14)
     atr_value = atr_values[-1] if atr_values else max(candles[-1].high - candles[-1].low, 1e-9)
     window = candles[-12:]
@@ -358,9 +358,9 @@ def build_plan(
     stop_distance = abs(entry - stop)
     stop_pct = stop_distance / entry * 100.0
     if stop_pct > 8.0:
-        return None, f"stop distance {stop_pct:.1f}% exceeds 8%"
+        return None, f"Стоп {stop_pct:.1f}% — больше лимита 8%"
     if stop_pct < 0.15:
-        return None, f"stop distance {stop_pct:.2f}% too tight"
+        return None, f"Стоп {stop_pct:.2f}% — слишком близко"
 
     max_notional = equity * leverage / MAX_POSITIONS
     if max_notional_cap is not None:
@@ -376,18 +376,18 @@ def build_plan(
         max_notional=max_notional,
     )
     if sizing.qty <= 0:
-        return None, "position size is zero"
+        return None, "Размер позиции = 0"
     if sizing.margin > equity * 0.4:
-        return None, "margin per trade exceeds 40% of equity"
+        return None, "Маржа сделки превышает 40% капитала"
     actual_risk = stop_distance * sizing.qty
     if actual_risk > equity * 0.05:
-        return None, "minimum lot risk exceeds 5% of equity"
+        return None, "Риск минимального лота превышает 5% капитала"
 
     liq = liquidation_price(entry, leverage, side=side)
     if side is Side.LONG and stop <= liq:
-        return None, "stop is beyond liquidation price"
+        return None, "Стоп за ценой ликвидации"
     if side is Side.SHORT and stop >= liq:
-        return None, "stop is beyond liquidation price"
+        return None, "Стоп за ценой ликвидации"
 
     sign = 1.0 if side is Side.LONG else -1.0
     take_profit = entry + sign * stop_distance * rr
@@ -699,7 +699,7 @@ async def _execute_approval(
     approve: bool,
 ) -> tuple[bool, str]:
     if approval.status != "pending":
-        return False, f"approval is {approval.status}"
+        return False, f"Запрос в статусе {approval.status}"
     if not approve:
         approval.status = "rejected"
         approval.resolved_at = utcnow()
@@ -708,16 +708,16 @@ async def _execute_approval(
     if any(item.symbol == approval.symbol for item in positions):
         approval.status = "rejected"
         approval.resolved_at = utcnow()
-        return False, "position already open"
+        return False, "Позиция уже открыта"
     try:
         evaluated = await _evaluate(approval.symbol, approval.timeframe)
     except Exception as exc:  # noqa: BLE001
-        return False, f"market data error: {exc}"
+        return False, f"Ошибка рыночных данных: {exc}"
     if evaluated is None:
-        return False, "not enough market data"
+        return False, "Недостаточно рыночных данных"
     candidate, candles, entry = evaluated
     if candidate.direction is None:
-        return False, "no direction on re-evaluation"
+        return False, "Направление не определено"
     if candidate.direction != approval.side:
         approval.status = "rejected"
         approval.resolved_at = utcnow()
@@ -725,7 +725,7 @@ async def _execute_approval(
             **(approval.payload_json or {}),
             "reject_reason": "setup direction changed",
         }
-        return False, "setup direction changed; new approval required"
+        return False, "Сетап изменился; нужен новый запрос"
     side = Side.LONG if candidate.direction == "long" else Side.SHORT
     metrics = await _metrics(session, account)
     plan, error = build_plan(
@@ -777,7 +777,7 @@ async def decide_approval(
     )
     approval = result.scalar_one_or_none()
     if approval is None:
-        return False, "approval not found"
+        return False, "Запрос не найден"
     ok, message = await _execute_approval(session, account, approval, approve=approve)
     await session.commit()
     return ok, message
@@ -796,7 +796,7 @@ async def close_position_manual(
     )
     position = result.scalar_one_or_none()
     if position is None:
-        return False, "open position not found"
+        return False, "Открытая позиция не найдена"
     try:
         ticker = await fetch_ticker_route(position.symbol)
     except Exception:  # noqa: BLE001

@@ -134,7 +134,7 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
           <>
             <p className="binance-subtitle">
               Вставьте API-ключ с правами <strong>только на торговлю фьючерсами</strong>.
-              Вывод средств должен быть отключён. Добавьте IP сервера в whitelist Binance.
+              Вывод средств должен быть отключён. Добавьте IP сервера в список разрешённых IP Binance.
               Live и testnet — разные ключи; для testnet создайте ключ на{" "}
               <a href="https://testnet.binancefuture.com" target="_blank" rel="noreferrer">
                 testnet.binancefuture.com
@@ -163,7 +163,7 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
                 />
               </label>
               <label className="auth-field">
-                <span>Label</span>
+                <span>Название</span>
                 <input
                   value={label}
                   onChange={(event) => setLabel(event.target.value)}
@@ -186,9 +186,9 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
               <div className={`binance-test ${testResult.can_trade ? "ok" : "bad"}`}>
                 <strong>{testResult.message}</strong>
                 <span>
-                  latency {testResult.latency_ms} ms · canTrade{" "}
-                  {testResult.can_trade ? "true" : "false"} · canWithdraw{" "}
-                  {testResult.can_withdraw === null ? "unknown" : String(testResult.can_withdraw)}
+                  задержка {testResult.latency_ms} ms · торговля{" "}
+                  {testResult.can_trade ? "да" : "нет"} · вывод{" "}
+                  {testResult.can_withdraw === null ? "неизвестно" : testResult.can_withdraw ? "да" : "нет"}
                 </span>
               </div>
             )}

@@ -16,7 +16,7 @@ from structurebreak_core import (
 from .schemas import PositionOut, ZoneOut
 
 _SYMBOLS = {
-    "BTCUSDT": ("Bitcoin / USDT", 90_000.0),
+    "BTCUSDT": ("Биткоин / USDT", 90_000.0),
     "PAXGUSDT": ("PAX Gold / USDT", 3_700.0),
 }
 

@@ -57,7 +57,7 @@ async def update_paper_settings(
     session: AsyncSession = Depends(get_session),
 ) -> PaperStateOut:
     if request.leverage is not None and not 10 <= request.leverage <= 15:
-        raise HTTPException(status_code=400, detail="leverage must be between 10 and 15")
+        raise HTTPException(status_code=400, detail="Плечо должно быть 10–15")
     try:
         result = await update_settings(
             session,
@@ -136,7 +136,7 @@ async def paper_kill_switch(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, object]:
     if scope not in {"pause_new_entries", "cancel_all", "flatten_all"}:
-        raise HTTPException(status_code=400, detail="unknown kill switch scope")
+        raise HTTPException(status_code=400, detail="Неизвестный режим стоп-торговли")
     return await kill_switch(session, user.tenant_id, scope, confirm)
 
 
@@ -147,12 +147,12 @@ async def reset(
     session: AsyncSession = Depends(get_session),
 ) -> PaperStateOut:
     if not request.confirm:
-        raise HTTPException(status_code=400, detail="reset requires confirm=true")
+        raise HTTPException(status_code=400, detail="Для сброса нужно confirm=true")
     exec_settings = await get_execution_settings(session, user.tenant_id)
     if exec_settings.mode == "live":
         raise HTTPException(
             status_code=400,
-            detail="switch to PAPER before resetting the paper account",
+            detail="Переключитесь на PAPER перед сбросом paper-счёта",
         )
     await reset_account(
         session,
@@ -207,7 +207,7 @@ async def test_notification(
     if not (tg_ok or vk_ok):
         raise HTTPException(
             status_code=409,
-            detail="Telegram/VK notifications are not configured",
+            detail="Уведомления Telegram/VK не настроены",
         )
     row = NotificationOutbox(
         id=str(uuid.uuid4()),

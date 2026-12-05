@@ -76,6 +76,26 @@ function uid(): string {
   return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+function sideLabel(side: string): string {
+  if (side === "long") return "ЛОНГ";
+  if (side === "short") return "ШОРТ";
+  return side.toUpperCase();
+}
+
+function reasonLabel(reason: string): string {
+  const labels: Record<string, string> = {
+    manual: "вручную",
+    stop_loss: "стоп-лосс",
+    take_profit: "тейк-профит",
+    take_profit_2: "тейк-профит 2",
+    liquidation: "ликвидация",
+    kill_switch: "стоп-торговля",
+    breakeven: "безубыток",
+    end_of_data: "конец данных",
+  };
+  return labels[reason] ?? reason;
+}
+
 function pct(value: number, digits = 2): string {
   return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}%`;
 }
@@ -95,7 +115,7 @@ function MiniProfile({ zone }: { zone: Zone }) {
   );
   const pocTop = ((Math.max(pocIndex, 0) + 0.5) / Math.max(bins.length, 1)) * 100;
   return (
-    <div className="mini-profile" aria-label="Volume profile">
+    <div className="mini-profile" aria-label="Профиль объёма">
       {bins.map((bin, index) => {
         const mid = (bin.price_low + bin.price_high) / 2;
         const isPoc = Math.abs(mid - profile.poc) <= step;
@@ -126,14 +146,14 @@ function ZoneCard({ zone }: { zone: Zone }) {
       <div className="zone-head">
         <div>
           <span className="eyebrow">
-            {zone.kind === "market" ? "MARKET PROFILE · 10D" : "CONSOLIDATION ZONE"}
+            {zone.kind === "market" ? "ПРОФИЛЬ РЫНКА · 10Д" : "ЗОНА КОНСОЛИДАЦИИ"}
           </span>
           <strong>
             {priceFmt.format(zone.low)} — {priceFmt.format(zone.high)}
           </strong>
         </div>
         <span className="zone-touches">
-          {zone.kind === "market" ? "240 bars" : `${zone.touches} touches`}
+          {zone.kind === "market" ? "240 баров" : `${zone.touches} касаний`}
         </span>
       </div>
       <div className="zone-body">
@@ -152,8 +172,8 @@ function ZoneCard({ zone }: { zone: Zone }) {
             <strong>{priceFmt.format(zone.profile.val)}</strong>
           </div>
           <div>
-            <span>Volume</span>
-            <strong>{Math.round(zone.volume).toLocaleString("en-US")}</strong>
+            <span>Объём</span>
+            <strong>{Math.round(zone.volume).toLocaleString("ru-RU")}</strong>
           </div>
         </div>
       </div>
@@ -214,7 +234,7 @@ export default function Cockpit({
   const [loading, setLoading] = useState(true);
   const [latency, setLatency] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"chart" | "backtest" | "data" | "journal" | "settings">("chart");
+  const [tab, setTab] = useState<"chart" | "backtest" | "data" | "journal" | "settings" | "help">("chart");
   const [totpEnabled, setTotpEnabled] = useState(user.totp_enabled);
   const [totpSetup, setTotpSetup] = useState<TOTPSetup | null>(null);
   const [totpCode, setTotpCode] = useState("");
@@ -227,14 +247,14 @@ export default function Cockpit({
       role: "assistant",
       content:
         "Я на связи. Вижу рыночный контекст BTCUSDT: живые свечи Binance, зоны проторговки и профиль объёма. Спросите про конфликт таймфреймов, ликвидность или риск.",
-      meta: "deterministic facts · binance live",
+      meta: "факты ядра · Binance",
     },
     {
       id: uid(),
       role: "assistant",
       content:
         "Контекст таймфреймов обновляется по живым свечам Binance. Перед входом проверяю конфликт HTF/LTF, профиль объёма и ликвидность.",
-      meta: "context engine · live",
+      meta: "контекст · live",
     },
   ]);
   const [chatInput, setChatInput] = useState("");
@@ -268,7 +288,7 @@ export default function Cockpit({
       setPaper(next);
       setPaperError(null);
     } catch (exc) {
-      setPaperError(exc instanceof Error ? exc.message : "paper engine unavailable");
+      setPaperError(exc instanceof Error ? exc.message : "Paper-движок недоступен");
     }
   }, []);
 
@@ -322,7 +342,7 @@ export default function Cockpit({
         if (active) {
           setLiveOverview(null);
           setLiveOverviewError(
-            exc instanceof Error ? exc.message : "Binance account unavailable",
+            exc instanceof Error ? exc.message : "Счёт Binance недоступен",
           );
         }
       }
@@ -378,7 +398,7 @@ export default function Cockpit({
           setCandles([]);
           setZones([]);
           setSourceError(
-            liveError instanceof Error ? liveError.message : "Binance LIVE unavailable",
+            liveError instanceof Error ? liveError.message : "Binance LIVE недоступен",
           );
         }
       } else if (source === "history") {
@@ -390,7 +410,7 @@ export default function Cockpit({
           ]);
         } catch (historyError) {
           setSourceError(
-            historyError instanceof Error ? historyError.message : "history unavailable",
+            historyError instanceof Error ? historyError.message : "История недоступна",
           );
           [nextCandles, nextZones] = await Promise.all([
             fetchCandles(sym),
@@ -408,7 +428,7 @@ export default function Cockpit({
       setZones(nextZones);
       setLatency(Math.round(performance.now() - started));
     } catch (exc) {
-      setError(exc instanceof Error ? exc.message : "API unavailable");
+      setError(exc instanceof Error ? exc.message : "API недоступен");
     } finally {
       setLoading(false);
     }
@@ -555,7 +575,7 @@ export default function Cockpit({
       setToast(message);
       void refreshPaperEvents();
     } catch (exc) {
-      const text = exc instanceof Error ? exc.message : "paper action failed";
+      const text = exc instanceof Error ? exc.message : "Ошибка paper-действия";
       setPaperError(text);
       setToast(text);
     } finally {
@@ -563,8 +583,8 @@ export default function Cockpit({
     }
   };
 
-  const onStartPaper = () => runPaperAction(startPaper, "Paper engine запущен");
-  const onStopPaper = () => runPaperAction(stopPaper, "Paper engine остановлен");
+  const onStartPaper = () => runPaperAction(startPaper, "Paper-движок запущен");
+  const onStopPaper = () => runPaperAction(stopPaper, "Paper-движок остановлен");
 
   const onApprovePaper = async (id: string) => {
     setPaperBusy(true);
@@ -574,7 +594,7 @@ export default function Cockpit({
       setToast("Вход подтверждён");
       void refreshPaperEvents();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "approval failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка подтверждения");
     } finally {
       setPaperBusy(false);
     }
@@ -588,7 +608,7 @@ export default function Cockpit({
       setToast("Вход отклонён");
       void refreshPaperEvents();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "approval failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка подтверждения");
     } finally {
       setPaperBusy(false);
     }
@@ -602,7 +622,7 @@ export default function Cockpit({
       setToast("Позиция закрыта");
       void refreshPaperEvents();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "close failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка закрытия");
     } finally {
       setPaperBusy(false);
     }
@@ -632,7 +652,7 @@ export default function Cockpit({
       setToast("LIVE включён: реальные ордера только после approve");
       void refreshPaperEvents();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "live mode failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка LIVE-режима");
     } finally {
       setExecutionBusy(false);
     }
@@ -646,7 +666,7 @@ export default function Cockpit({
       setToast("LIVE выключен, новые реальные ордера не отправляются");
       void refreshPaperEvents();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "paper mode failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка PAPER-режима");
     } finally {
       setExecutionBusy(false);
     }
@@ -668,7 +688,7 @@ export default function Cockpit({
       }
       void refreshPaperEvents();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "close failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка закрытия");
     } finally {
       setExecutionBusy(false);
     }
@@ -691,7 +711,7 @@ export default function Cockpit({
       return;
     }
     if (!["15m", "1h", "4h"].includes(timeframeInput)) {
-      setToast("Timeframe должен быть 15m, 1h или 4h");
+      setToast("Таймфрейм должен быть 15m, 1h или 4h");
       return;
     }
     await runPaperAction(
@@ -702,14 +722,14 @@ export default function Cockpit({
           rr,
           timeframe: timeframeInput,
         }),
-      "Настройки paper engine сохранены",
+      "Настройки paper-движка сохранены",
     );
   };
 
   const onResetPaper = async () => {
     const initialEquity = Number(initialEquityInput);
     if (!Number.isFinite(initialEquity) || initialEquity < 100 || initialEquity > 1_000_000) {
-      setToast("Paper equity должен быть 100–1 000 000 USDT");
+      setToast("Капитал paper должен быть 100–1 000 000 USDT");
       return;
     }
     if (
@@ -734,7 +754,7 @@ export default function Cockpit({
       setToast("Все paper-позиции закрыты, engine остановлен");
       void refreshPaperEvents();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "kill switch failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка стоп-торговли");
     } finally {
       setPaperBusy(false);
     }
@@ -777,7 +797,7 @@ export default function Cockpit({
           role: "assistant",
           content: response.content,
           meta: `${response.model} · ${response.latency_ms} ms · ${
-            response.provider_configured ? "live" : "offline"
+            response.provider_configured ? "LLM" : "без LLM"
           }`,
         },
       ]);
@@ -788,9 +808,9 @@ export default function Cockpit({
           id: uid(),
           role: "assistant",
           content: `Не удалось получить ответ AI: ${
-            exc instanceof Error ? exc.message : "unknown error"
+            exc instanceof Error ? exc.message : "неизвестная ошибка"
           }`,
-          meta: "transport error",
+          meta: "ошибка связи",
         },
       ]);
     } finally {
@@ -811,7 +831,7 @@ export default function Cockpit({
       setToast(`Загрузка ${job.symbol} ${job.timeframe} поставлена в очередь`);
       void refreshDataJobs();
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "download failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка загрузки");
     } finally {
       setDataBusy(false);
     }
@@ -822,7 +842,7 @@ export default function Cockpit({
       await sendTestNotification();
       setToast("Тест уведомления поставлен в очередь");
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "notification test failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка теста уведомлений");
     }
   };
 
@@ -836,7 +856,7 @@ export default function Cockpit({
       void refreshPaperEvents();
       setToast(result.message);
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "kill switch failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка стоп-торговли");
     }
   };
 
@@ -903,7 +923,7 @@ export default function Cockpit({
           : result.message,
       );
     } catch (exc) {
-      setToast(exc instanceof Error ? exc.message : "backtest request failed");
+      setToast(exc instanceof Error ? exc.message : "Ошибка бэктеста");
     } finally {
       setBacktestBusy(false);
     }
@@ -922,32 +942,32 @@ export default function Cockpit({
             {execution?.mode === "live"
               ? "LIVE"
               : (execution?.open_live_positions ?? 0) > 0
-                ? "PAPER · LIVE POS"
+                ? "PAPER · LIVE ПОЗИЦИЯ"
                 : account?.halted
-                  ? "HALTED"
+                  ? "СТОП"
                   : account?.is_running
                     ? "PAPER"
-                    : "PAPER OFF"}
+                    : "PAPER СТОП"}
           </span>
         </div>
 
         <div className="top-metrics">
           <div className="top-metric">
-            <span>Equity</span>
+            <span>Капитал</span>
             <strong>{risk ? moneyFmt.format(risk.equity) : "—"}</strong>
           </div>
           <div className="top-metric">
-            <span>Daily PnL</span>
+            <span>PnL за день</span>
             <strong className={(risk?.daily_pnl_pct ?? 0) >= 0 ? "positive" : "negative"}>
               {risk ? pct(risk.daily_pnl_pct) : "—"}
             </strong>
           </div>
           <div className="top-metric">
-            <span>Risk / trade</span>
+            <span>Риск / сделка</span>
             <strong>{risk ? `${risk.risk_per_trade_pct.toFixed(1)}%` : "—"}</strong>
           </div>
           <div className="top-metric">
-            <span>Leverage</span>
+            <span>Плечо</span>
             <strong>{risk ? `${risk.leverage_default}x` : "—"}</strong>
           </div>
         </div>
@@ -967,10 +987,10 @@ export default function Cockpit({
           </button>
           <div className={`connection ${error ? "offline" : "online"}`}>
             <span className="dot" />
-            {error ? "API OFFLINE" : health?.database ? "LIVE DATA" : "DEMO DATA"}
+            {error ? "API ОФЛАЙН" : health?.database ? "LIVE" : "DEMO"}
           </div>
           <button className="kill-button" onClick={onKillSwitch}>
-            STOP TRADING
+            СТОП
           </button>
         </div>
       </header>
@@ -978,8 +998,8 @@ export default function Cockpit({
       <div className="workspace">
         <aside className="sidebar">
           <div className="sidebar-section">
-            <span className="eyebrow">WATCHLIST</span>
-            {(symbols.length ? symbols : [{ symbol: "BTCUSDT", name: "Bitcoin", kind: "" }, { symbol: "PAXGUSDT", name: "PAX Gold", kind: "" }]).map(
+            <span className="eyebrow">ИНСТРУМЕНТЫ</span>
+            {(symbols.length ? symbols : [{ symbol: "BTCUSDT", name: "Биткоин", kind: "" }, { symbol: "PAXGUSDT", name: "PAX Gold", kind: "" }]).map(
               (item) => (
                 <button
                   key={item.symbol}
@@ -1008,7 +1028,7 @@ export default function Cockpit({
           </div>
 
           <div className="sidebar-section">
-            <span className="eyebrow">TIMEFRAME</span>
+            <span className="eyebrow">ТАЙМФРЕЙМ</span>
             <div className="tf-row">
               {["15m", "1h", "4h", "1d"].map((tf) => (
                 <button
@@ -1023,7 +1043,7 @@ export default function Cockpit({
           </div>
 
           <div className="sidebar-section">
-            <span className="eyebrow">DATA SOURCE</span>
+            <span className="eyebrow">ИСТОЧНИК ДАННЫХ</span>
             <div className="tf-row">
               <button className={source === "live" ? "active" : ""} onClick={() => setSource("live")}>
                 LIVE
@@ -1037,20 +1057,20 @@ export default function Cockpit({
             </div>
             <div className="source-note">
               {source === "live"
-                ? "Binance USDⓈ-M Futures · live"
+                ? "Binance USDⓈ-M · реальное время"
                 : source === "history"
-                  ? "Binance Vision · local Parquet"
-                  : "Synthetic demo · no market connection"}
+                  ? "Binance Vision · локально"
+                  : "Демо · без рынка"}
             </div>
           </div>
 
           <div className="sidebar-section">
-            <span className="eyebrow">CONTEXT MATRIX · LIVE</span>
+            <span className="eyebrow">КОНТЕКСТ · LIVE</span>
             <div className="context-list">
               {["1w", "1d", "4h", "1h", "15m"].map((tf) => {
                 const state = marketContext?.states.find((item) => item.timeframe === tf);
                 const trend = state?.trend ?? "undefined";
-                const label = trend === "bull" ? "BULL" : trend === "bear" ? "BEAR" : trend === "range" ? "RANGE" : "—";
+                const label = trend === "bull" ? "БЫК" : trend === "bear" ? "МЕДВЕДЬ" : trend === "range" ? "ФЛЭТ" : "—";
                 const tone = trend === "bull" ? "bull" : trend === "bear" ? "bear" : "muted";
                 return (
                   <ContextRow
@@ -1066,7 +1086,7 @@ export default function Cockpit({
               <div className="conflict-card">
                 <span className="conflict-dot" />
                 <div>
-                  <strong>HTF / LTF conflict</strong>
+                  <strong>Конфликт HTF/LTF</strong>
                   <small>
                     {marketContext.conflict.htf_timeframe.toUpperCase()} {marketContext.conflict.htf_trend.toUpperCase()} /{" "}
                     {marketContext.conflict.ltf_timeframe.toUpperCase()} {marketContext.conflict.ltf_trend.toUpperCase()} · HITL
@@ -1077,7 +1097,7 @@ export default function Cockpit({
               <div className="context-ok">
                 <span className="conflict-dot ok" />
                 <div>
-                  <strong>HTF / LTF aligned</strong>
+                  <strong>HTF/LTF согласованы</strong>
                   <small>Конфликта нет · AUTO допустим при подтверждении</small>
                 </div>
               </div>
@@ -1085,18 +1105,18 @@ export default function Cockpit({
           </div>
 
           <div className="sidebar-section">
-            <span className="eyebrow">LAYERS</span>
+            <span className="eyebrow">СЛОИ</span>
             <label className="layer-row">
-              <input type="checkbox" defaultChecked /> Structure / BOS / CHoCH
+              <input type="checkbox" defaultChecked /> Структура / BOS / CHoCH
             </label>
             <label className="layer-row">
-              <input type="checkbox" defaultChecked /> Consolidation zones
+              <input type="checkbox" defaultChecked /> Зоны консолидации
             </label>
             <label className="layer-row">
-              <input type="checkbox" defaultChecked /> Volume profile
+              <input type="checkbox" defaultChecked /> Профиль объёма
             </label>
             <label className="layer-row">
-              <input type="checkbox" /> Liquidity levels
+              <input type="checkbox" /> Уровни ликвидности
             </label>
           </div>
 
@@ -1116,24 +1136,29 @@ export default function Cockpit({
                   <span className={changePct >= 0 ? "positive" : "negative"}>{pct(changePct)}</span>
                   <span className="muted">
                     {source === "live"
-                      ? "Binance Futures LIVE"
+                      ? "Binance Futures · LIVE"
                       : source === "history"
-                        ? "Binance Vision history"
-                        : "demo synthetic data"}
+                        ? "История Binance Vision"
+                        : "демо-данные"}
                   </span>
                 </div>
               </div>
               <div className="chart-tools">
-                <span className="tool-pill">1m execution</span>
-                <span className="tool-pill">no MA</span>
+                <span className="tool-pill">исполнение 1m</span>
+                <span className="tool-pill">без MA</span>
                 <span className="tool-pill">VP 70%</span>
               </div>
             </div>
-            <Chart candles={candles} zones={zones} position={position} />
+            <Chart
+              candles={candles}
+              zones={zones}
+              position={position}
+              resetKey={`${source}:${symbol}:${timeframe}`}
+            />
             {error && (
               <div className="error-banner">
-                API недоступен: {error}. Запустите `uvicorn structurebreak_api.main:app --reload`.
-                <button onClick={() => void load(symbol)}>Retry</button>
+                API недоступен: {error}. Обновите страницу или повторите позже.
+                <button onClick={() => void load(symbol)}>Повторить</button>
               </div>
             )}
             {sourceError && (
@@ -1154,9 +1179,9 @@ export default function Cockpit({
           </section>
 
           <section className="tabs">
-            {(["chart", "backtest", "data", "journal", "settings"] as const).map((item) => (
+            {(["chart", "backtest", "data", "journal", "settings", "help"] as const).map((item) => (
               <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>
-                {{ chart: "Zones & Profile", backtest: "Backtest lab", data: "Data manager", journal: "Journal", settings: "Settings" }[item]}
+                {{ chart: "Зоны и профиль", backtest: "Бэктест", data: "Данные", journal: "Журнал", settings: "Настройки", help: "Помощь" }[item]}
               </button>
             ))}
           </section>
@@ -1174,70 +1199,74 @@ export default function Cockpit({
             <section className="panel-card">
               <div className="card-head">
                 <div>
-                  <span className="eyebrow">BACKTEST LAB · BASELINE</span>
+                  <span className="eyebrow">БЭКТЕСТ · BASELINE</span>
                   <h3>Структурный бэктест на локальной истории</h3>
                 </div>
                 <span className={`badge ${backtest?.status === "completed" ? "live" : "soft"}`}>
-                  {backtest?.status ?? "ready"}
+                  {backtest?.status === "completed" ? "готов" : backtest?.status === "no_data" ? "нет данных" : "готов"}
                 </span>
               </div>
               <div className="form-grid">
-                <label>Symbol<input value={symbol} readOnly /></label>
-                <label>Timeframe<input value={timeframe} readOnly /></label>
-                <label>Range<input value={`${backtestStart} → ${backtestEnd}`} readOnly /></label>
-                <label>Risk / trade<input value={`${risk?.risk_per_trade_pct ?? 2}%`} readOnly /></label>
+                <label>Символ<input value={symbol} readOnly /></label>
+                <label>Таймфрейм<input value={timeframe} readOnly /></label>
+                <label>Диапазон<input value={`${backtestStart} → ${backtestEnd}`} readOnly /></label>
+                <label>Риск / сделка<input value={`${risk?.risk_per_trade_pct ?? 2}%`} readOnly /></label>
               </div>
               <div className="backtest-actions">
                 <button className="primary-button" onClick={() => void onRunBacktest()} disabled={backtestBusy}>
-                  {backtestBusy ? "Считаю…" : "Запустить baseline"}
+                  {backtestBusy ? "Считаю…" : "Запустить тест"}
                 </button>
                 <span className="muted">
-                  BOS/CHoCH + structural stop + RR 1:2/1:3 + fees/slippage. POI/MTF — следующий слой.
+                  BOS/CHoCH + структурный стоп + RR 1:2/1:3 + комиссии/проскальзывание. POI/MTF — следующий слой.
                 </span>
               </div>
               {backtest?.metrics && (
                 <>
                   <div className="metrics-grid">
-                    <div><span>Net PnL</span><strong className={backtest.metrics.net_pnl >= 0 ? "positive" : "negative"}>{moneyFmt.format(backtest.metrics.net_pnl)}</strong></div>
+                    <div><span>Чистый PnL</span><strong className={backtest.metrics.net_pnl >= 0 ? "positive" : "negative"}>{moneyFmt.format(backtest.metrics.net_pnl)}</strong></div>
                     <div><span>ROI</span><strong className={backtest.metrics.roi_pct >= 0 ? "positive" : "negative"}>{pct(backtest.metrics.roi_pct)}</strong></div>
-                    <div><span>Max DD</span><strong className="warning">{backtest.metrics.max_drawdown_pct.toFixed(2)}%</strong></div>
-                    <div><span>Win rate</span><strong>{backtest.metrics.win_rate.toFixed(1)}%</strong></div>
+                    <div><span>Макс. DD</span><strong className="warning">{backtest.metrics.max_drawdown_pct.toFixed(2)}%</strong></div>
+                    <div><span>Доля побед</span><strong>{backtest.metrics.win_rate.toFixed(1)}%</strong></div>
                     <div><span>Profit factor</span><strong>{backtest.metrics.profit_factor.toFixed(2)}</strong></div>
-                    <div><span>Avg R</span><strong>{backtest.metrics.avg_r.toFixed(2)}</strong></div>
-                    <div><span>Trades</span><strong>{backtest.metrics.trades_count}</strong></div>
-                    <div><span>Final equity</span><strong>{moneyFmt.format(backtest.metrics.final_equity)}</strong></div>
-                    <div><span>Risk halt</span><strong className={backtest.metrics.halted ? "warning" : "positive"}>{backtest.metrics.halted ? "HALTED" : "OK"}</strong></div>
+                    <div><span>Средний R</span><strong>{backtest.metrics.avg_r.toFixed(2)}</strong></div>
+                    <div><span>Сделки</span><strong>{backtest.metrics.trades_count}</strong></div>
+                    <div><span>Итоговый капитал</span><strong>{moneyFmt.format(backtest.metrics.final_equity)}</strong></div>
+                    <div><span>Риск-стоп</span><strong className={backtest.metrics.halted ? "warning" : "positive"}>{backtest.metrics.halted ? "ДА" : "НЕТ"}</strong></div>
                   </div>
                   {backtest.metrics.halted && (
-                    <div className="error-banner">Risk halt: {backtest.metrics.halt_reason}</div>
+                    <div className="error-banner">Остановка по риску: {backtest.metrics.halt_reason}</div>
                   )}
                   <div className="trades-table-wrap">
                     <table className="trades-table">
                       <thead>
                         <tr>
-                          <th>Side</th>
-                          <th>Entry</th>
-                          <th>Exit</th>
+                          <th>Сторона</th>
+                          <th>Вход</th>
+                          <th>Выход</th>
                           <th>PnL</th>
                           <th>R</th>
-                          <th>Reason</th>
+                          <th>Причина</th>
                         </tr>
                       </thead>
                       <tbody>
                         {backtest.trades.slice(0, 12).map((trade, index) => (
                           <tr key={`${trade.entry_time}-${index}`}>
-                            <td className={trade.side === "long" ? "positive" : "negative"}>{trade.side}</td>
+                            <td className={trade.side === "long" ? "positive" : "negative"}>{sideLabel(trade.side)}</td>
                             <td>{priceFmt.format(trade.entry_price)}</td>
                             <td>{priceFmt.format(trade.exit_price)}</td>
                             <td className={trade.pnl >= 0 ? "positive" : "negative"}>{moneyFmt.format(trade.pnl)}</td>
                             <td>{trade.r_multiple.toFixed(2)}</td>
-                            <td className="muted">{trade.exit_reason}</td>
+                            <td className="muted">{reasonLabel(trade.exit_reason)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                  <p className="muted backtest-note">{backtest.message}</p>
+                  <p className="muted backtest-note">
+                    {backtest.status === "completed"
+                      ? `Baseline-бэктест: ${backtest.metrics?.trades_count ?? 0} сделок. Не полный POI/MTF-бэктест.`
+                      : backtest.message}
+                  </p>
                 </>
               )}
               {backtest && !backtest.metrics && <p className="muted">{backtest.message}</p>}
@@ -1247,18 +1276,18 @@ export default function Cockpit({
           {tab === "data" && (
             <section className="zones-grid">
               <article className="panel-card">
-                <span className="eyebrow">BINANCE VISION · DOWNLOAD</span>
-                <h3>История klines</h3>
+                <span className="eyebrow">BINANCE VISION · ЗАГРУЗКА</span>
+                <h3>История свечей</h3>
                 <div className="settings-grid">
                   <label>
-                    Symbol
+                    Символ
                     <select value={dataSymbol} onChange={(event) => setDataSymbol(event.target.value)}>
                       <option value="BTCUSDT">BTCUSDT</option>
                       <option value="PAXGUSDT">PAXGUSDT</option>
                     </select>
                   </label>
                   <label>
-                    Timeframe
+                    Таймфрейм
                     <select
                       value={dataTimeframe}
                       onChange={(event) => setDataTimeframe(event.target.value)}
@@ -1271,11 +1300,11 @@ export default function Cockpit({
                     </select>
                   </label>
                   <label>
-                    Start (YYYY-MM)
+                    С (YYYY-MM)
                     <input value={dataStart} onChange={(event) => setDataStart(event.target.value)} />
                   </label>
                   <label>
-                    End (YYYY-MM)
+                    По (YYYY-MM)
                     <input value={dataEnd} onChange={(event) => setDataEnd(event.target.value)} />
                   </label>
                 </div>
@@ -1289,20 +1318,20 @@ export default function Cockpit({
                   </button>
                 </div>
                 <p className="muted">
-                  Monthly archives → Parquet. Пропущенные месяцы (до листинга) игнорируются.
+                  Месячные архивы → Parquet. Пропущенные месяцы (до листинга) игнорируются.
                 </p>
               </article>
 
               {dataJobs.slice(0, 4).map((job) => (
                 <article className="panel-card" key={job.id}>
-                  <span className="eyebrow">DATA JOB</span>
+                  <span className="eyebrow">ЗАДАЧА</span>
                   <h3>
                     {job.symbol} · {job.timeframe} · {job.start} → {job.end}
                   </h3>
                   <div className="risk-row">
-                    <span>Status</span>
+                    <span>Статус</span>
                     <strong className={job.status === "failed" ? "negative" : job.status === "completed" ? "positive" : ""}>
-                      {job.status.toUpperCase()} · {job.progress.toFixed(0)}%
+                      {({ completed: "ГОТОВО", running: "В РАБОТЕ", queued: "В ОЧЕРЕДИ", failed: "ОШИБКА" } as Record<string, string>)[job.status] ?? job.status.toUpperCase()} · {job.progress.toFixed(0)}%
                     </strong>
                   </div>
                   <div className="risk-meter">
@@ -1324,10 +1353,10 @@ export default function Cockpit({
               )}
               {coverage.map((item) => (
                 <article className="panel-card" key={`${item.symbol}-${item.timeframe}`}>
-                  <span className="eyebrow">BINANCE VISION · LOCAL</span>
+                  <span className="eyebrow">BINANCE VISION · ЛОКАЛЬНО</span>
                   <h3>{item.symbol} · {item.timeframe}</h3>
                   <p className="muted">
-                    {item.rows.toLocaleString("en-US")} rows · {item.files} monthly files
+                    {item.rows.toLocaleString("ru-RU")} строк · {item.files} файлов по месяцам
                   </p>
                   <div className="data-meta">
                     <span>{new Date(item.start).toISOString().slice(0, 10)}</span>
@@ -1336,15 +1365,15 @@ export default function Cockpit({
                 </article>
               ))}
               <article className="panel-card">
-                <span className="eyebrow">PIPELINE</span>
+                <span className="eyebrow">КОНВЕЙЕР</span>
                 <h3>Parquet + DuckDB</h3>
                 <p className="muted">
-                  Загрузчик поддерживает monthly/daily klines, checksum и контроль пропусков.
+                  Загрузчик поддерживает месячные/дневные свечи, checksum и контроль пропусков.
                   Следующий шаг — Taskiq-задачи и funding rates.
                 </p>
                 <div className="data-meta">
-                  <span>source: data.binance.vision</span>
-                  <span>storage: local Parquet</span>
+                  <span>источник: data.binance.vision</span>
+                  <span>хранение: локальный Parquet</span>
                 </div>
               </article>
             </section>
@@ -1352,7 +1381,7 @@ export default function Cockpit({
 
           {tab === "journal" && (
             <section className="panel-card">
-              <span className="eyebrow">TRADE JOURNAL</span>
+              <span className="eyebrow">ЖУРНАЛ СДЕЛОК</span>
               <h3>Paper-сделки и события</h3>
               {(paper?.trades ?? []).slice(0, 8).map((trade) => (
                 <div className="journal-row" key={trade.id}>
@@ -1365,10 +1394,10 @@ export default function Cockpit({
                     })}
                   </span>
                   <span className={`journal-kind ${trade.pnl >= 0 ? "trade" : "risk"}`}>
-                    {trade.side.toUpperCase()}
+                    {sideLabel(trade.side)}
                   </span>
                   <span>
-                    {trade.symbol} · {trade.reason} · {moneyFmt.format(trade.pnl)} ·{" "}
+                    {trade.symbol} · {reasonLabel(trade.reason)} · {moneyFmt.format(trade.pnl)} ·{" "}
                     {trade.r_multiple.toFixed(2)}R
                   </span>
                 </div>
@@ -1381,19 +1410,21 @@ export default function Cockpit({
                       minute: "2-digit",
                     })}
                   </span>
-                  <span className={`journal-kind ${event.category}`}>{event.category.toUpperCase()}</span>
+                  <span className={`journal-kind ${event.category}`}>
+                    {({ trade: "СДЕЛКА", signal: "СИГНАЛ", risk: "РИСК", system: "СИСТЕМА" } as Record<string, string>)[event.category] ?? event.category.toUpperCase()}
+                  </span>
                   <span>{event.title}{event.summary ? ` · ${event.summary}` : ""}</span>
                 </div>
               ))}
               {(paper?.trades.length ?? 0) === 0 && paperEvents.length === 0 && (
-                <p className="muted">Журнал пуст. Запустите paper engine.</p>
+                <p className="muted">Журнал пуст. Запустите paper-движок.</p>
               )}
             </section>
           )}
 
           {tab === "settings" && (
             <section className="panel-card">
-              <span className="eyebrow">SECURITY</span>
+              <span className="eyebrow">БЕЗОПАСНОСТЬ</span>
               <h3>Двухфакторная аутентификация</h3>
               <p className="muted">
                 TOTP для входа. После включения пароль + код из приложения-аутентификатора.
@@ -1448,7 +1479,7 @@ export default function Cockpit({
 
           {tab === "settings" && (
             <section className="panel-card">
-              <span className="eyebrow">PAPER ENGINE</span>
+              <span className="eyebrow">PAPER-ДВИЖОК</span>
               <h3>Риск и параметры входа</h3>
               <p className="muted">
                 Детерминированное ядро считает вход, SL по swing, TP по RR. Сделки виртуальные,
@@ -1456,7 +1487,7 @@ export default function Cockpit({
               </p>
               <div className="settings-grid">
                 <label>
-                  Paper equity, USDT
+                  Капитал paper, USDT
                   <input
                     inputMode="decimal"
                     value={initialEquityInput}
@@ -1464,7 +1495,7 @@ export default function Cockpit({
                   />
                 </label>
                 <label>
-                  Risk / trade, %
+                  Риск / сделка, %
                   <input
                     inputMode="decimal"
                     value={riskInput}
@@ -1472,7 +1503,7 @@ export default function Cockpit({
                   />
                 </label>
                 <label>
-                  Leverage, x
+                  Плечо, x
                   <input
                     inputMode="numeric"
                     value={leverageInput}
@@ -1488,7 +1519,7 @@ export default function Cockpit({
                   />
                 </label>
                 <label>
-                  Timeframe
+                  Таймфрейм
                   <select
                     value={timeframeInput}
                     onChange={(event) => setTimeframeInput(event.target.value)}
@@ -1520,7 +1551,7 @@ export default function Cockpit({
                 </button>
               </div>
               <p className="muted">
-                Текущий equity: {account ? moneyFmt.format(account.equity) : "—"} · heat{" "}
+                Текущий капитал: {account ? moneyFmt.format(account.equity) : "—"} · нагрузка{" "}
                 {account ? pct(account.portfolio_heat_pct) : "—"} · лимит{" "}
                 {account ? `${account.max_portfolio_heat_pct}%` : "—"}
               </p>
@@ -1529,7 +1560,7 @@ export default function Cockpit({
 
           {tab === "settings" && (
             <section className="panel-card execution-card">
-              <span className="eyebrow">EXECUTION MODE</span>
+              <span className="eyebrow">РЕЖИМ ИСПОЛНЕНИЯ</span>
               <h3>Paper / Live</h3>
               <p className="muted">
                 LIVE отправляет реальные ордера на Binance текущим live-ключом и только после
@@ -1548,11 +1579,11 @@ export default function Cockpit({
                 </span>
               </div>
               <div className="risk-row">
-                <span>Pending live approvals</span>
+                <span>Ожидают подтверждения</span>
                 <strong>{execution?.pending_live_approvals ?? 0}</strong>
               </div>
               <div className="risk-row">
-                <span>Open live positions</span>
+                <span>Открытые live-позиции</span>
                 <strong>{execution?.open_live_positions ?? 0}</strong>
               </div>
               {execution?.mode === "live" ? (
@@ -1572,7 +1603,7 @@ export default function Cockpit({
                 <>
                   <div className="settings-grid">
                     <label>
-                      Max notional, USDT
+                      Макс. notional, USDT
                       <input
                         inputMode="decimal"
                         value={liveNotional}
@@ -1624,13 +1655,86 @@ export default function Cockpit({
               )}
             </section>
           )}
+
+          {tab === "help" && (
+            <section className="panel-card help-card">
+              <span className="eyebrow">ИНСТРУКЦИЯ</span>
+              <h3>Как пользоваться панелью</h3>
+              <div className="help-grid">
+                <div>
+                  <h4>PAPER</h4>
+                  <ol>
+                    <li>В карточке PAPER-ДВИЖОК нажмите «Старт».</li>
+                    <li>Движок раз в 60 сек ищет вход по BTC/PAXG.</li>
+                    <li>Уверенный сигнал — виртуальная сделка.</li>
+                    <li>Неуверенный — HITL-запрос.</li>
+                    <li>«Стоп» — новые входы, «Закрыть всё» — закрыть позиции.</li>
+                  </ol>
+                </div>
+                <div>
+                  <h4>HITL</h4>
+                  <ol>
+                    <li>Запрос появляется в блоке HITL и в Telegram.</li>
+                    <li>Проверьте вход, SL и TP.</li>
+                    <li>«Подтвердить» — вход, «Отклонить» — отказ.</li>
+                    <li>Запрос живёт 30 минут.</li>
+                  </ol>
+                </div>
+                <div>
+                  <h4>LIVE</h4>
+                  <ol>
+                    <li>Остановите paper и закройте paper-позиции.</li>
+                    <li>Настройки → Режим исполнения.</li>
+                    <li>Укажите Макс. notional, введите LIVE, TOTP при 2FA.</li>
+                    <li>Нажмите «Включить LIVE».</li>
+                    <li>Подтвердите live-approval — уйдёт реальный ордер.</li>
+                  </ol>
+                  <p className="muted">
+                    Approve в Telegram в LIVE = реальный ордер. BTC min notional 50 USDT,
+                    PAXG — 5 USDT.
+                  </p>
+                </div>
+                <div>
+                  <h4>Риск</h4>
+                  <ul>
+                    <li>Paper: риск 2–5%, плечо 10–15x, RR 1:2/1:3.</li>
+                    <li>LIVE: риск до 2%, лимит notional, одна позиция.</li>
+                    <li>SL/TP выставляются на бирже.</li>
+                    <li>СТОП выключает входы, «Закрыть всё» закрывает позиции.</li>
+                  </ul>
+                </div>
+                <div>
+                  <h4>Данные и бэктест</h4>
+                  <ol>
+                    <li>«Данные» → выберите символ, ТФ, месяцы → «Скачать».</li>
+                    <li>«Бэктест» → выберите диапазон → «Запустить тест».</li>
+                    <li>Смотрите ROI, win rate, PF, max DD, R.</li>
+                  </ol>
+                </div>
+                <div>
+                  <h4>Telegram</h4>
+                  <ul>
+                    <li>@StructureBreak1101Bot</li>
+                    <li>/status, /positions, /pnl, /approvals, /stop.</li>
+                    <li>Любой текст — вопрос AI.</li>
+                    <li>Уведомления о входах/выходах/HITL приходят автоматически.</li>
+                  </ul>
+                </div>
+              </div>
+              <div className="help-footer">
+                <span className="muted">
+                  Полная инструкция: docs/user-guide.md. Торговля фьючерсами связана с риском.
+                </span>
+              </div>
+            </section>
+          )}
         </main>
 
         <aside className="rightbar">
           <section className="paper-card">
             <div className="card-head compact">
               <div>
-                <span className="eyebrow">PAPER ENGINE</span>
+                <span className="eyebrow">PAPER-ДВИЖОК</span>
                 <h3>Виртуальный счёт</h3>
               </div>
               <span
@@ -1645,12 +1749,12 @@ export default function Cockpit({
                 }`}
               >
                 {execution?.mode === "live"
-                  ? "LIVE ARMED"
+                  ? "LIVE ВКЛ"
                   : account?.halted
-                    ? "HALTED"
+                    ? "ОСТАНОВЛЕН"
                     : account?.is_running
-                      ? "RUNNING"
-                      : "STOPPED"}
+                      ? "РАБОТАЕТ"
+                      : "ОСТАНОВЛЕН"}
               </span>
             </div>
             {account ? (
@@ -1658,33 +1762,33 @@ export default function Cockpit({
                 <div className="paper-equity">
                   <strong>{moneyFmt.format(account.equity)}</strong>
                   <span className={account.daily_pnl_pct >= 0 ? "positive" : "negative"}>
-                    {pct(account.daily_pnl_pct)} today
+                    {pct(account.daily_pnl_pct)} за день
                   </span>
                 </div>
                 <div className="paper-stats">
                   <div>
-                    <span>Open PnL</span>
+                    <span>Открытый PnL</span>
                     <strong className={account.open_pnl >= 0 ? "positive" : "negative"}>
                       {moneyFmt.format(account.open_pnl)}
                     </strong>
                   </div>
                   <div>
-                    <span>Realized</span>
+                    <span>Реализовано</span>
                     <strong className={account.realized_pnl >= 0 ? "positive" : "negative"}>
                       {moneyFmt.format(account.realized_pnl)}
                     </strong>
                   </div>
                   <div>
-                    <span>Trades</span>
+                    <span>Сделки</span>
                     <strong>{paper?.stats.trades_count ?? 0}</strong>
                   </div>
                   <div>
-                    <span>Win rate</span>
+                    <span>Доля побед</span>
                     <strong>{(paper?.stats.win_rate ?? 0).toFixed(0)}%</strong>
                   </div>
                 </div>
                 {account.halted && (
-                  <div className="signal-conflict">HALTED: {account.halt_reason || "risk limit"}</div>
+                  <div className="signal-conflict">ОСТАНОВЛЕН: {account.halt_reason || "лимит риска"}</div>
                 )}
                 {account.last_error && (
                   <div className="paper-error">{account.last_error}</div>
@@ -1695,25 +1799,25 @@ export default function Cockpit({
                     onClick={() => void onStartPaper()}
                     disabled={paperBusy || account.is_running}
                   >
-                    Start
+                    Старт
                   </button>
                   <button
                     className="danger-ghost"
                     onClick={() => void onStopPaper()}
                     disabled={paperBusy || !account.is_running}
                   >
-                    Stop
+                    Стоп
                   </button>
                   <button
                     className="ghost-button"
                     onClick={() => void onPaperFlatten()}
                     disabled={paperBusy}
                   >
-                    Flatten all
+                    Закрыть всё
                   </button>
                 </div>
                 <div className="paper-note">
-                  Виртуальные сделки · Binance USDⓈ-M public data · live execution OFF
+                  Виртуальные сделки · публичные данные Binance · live execution OFF
                 </div>
               </>
             ) : (
@@ -1726,7 +1830,7 @@ export default function Cockpit({
             <section className="panel-card live-account-card">
               <div className="card-head compact">
                 <div>
-                  <span className="eyebrow">BINANCE ACCOUNT · READ ONLY</span>
+                  <span className="eyebrow">СЧЁТ BINANCE · ТОЛЬКО ЧТЕНИЕ</span>
                   <h3>{liveOverview?.label ?? "Подключённый счёт"}</h3>
                 </div>
                 <span className={`badge ${liveOverview?.testnet ? "soft" : "live"}`}>
@@ -1737,21 +1841,21 @@ export default function Cockpit({
                 <>
                   <div className="paper-stats">
                     <div>
-                      <span>Wallet</span>
+                      <span>Баланс</span>
                       <strong>{moneyFmt.format(liveOverview.total_wallet_balance)}</strong>
                     </div>
                     <div>
-                      <span>Available</span>
+                      <span>Доступно</span>
                       <strong>{moneyFmt.format(liveOverview.available_balance)}</strong>
                     </div>
                     <div>
-                      <span>Unrealized</span>
+                      <span>Нереализ. PnL</span>
                       <strong className={liveOverview.total_unrealized_pnl >= 0 ? "positive" : "negative"}>
                         {moneyFmt.format(liveOverview.total_unrealized_pnl)}
                       </strong>
                     </div>
                     <div>
-                      <span>Margin</span>
+                      <span>Маржа</span>
                       <strong>{moneyFmt.format(liveOverview.total_margin_balance)}</strong>
                     </div>
                   </div>
@@ -1762,7 +1866,7 @@ export default function Cockpit({
                       <div className="position-row" key={`${item.symbol}-${item.side}`}>
                         <div>
                           <strong>
-                            {item.symbol} {item.side.toUpperCase()} · {item.leverage}x
+                            {item.symbol} {sideLabel(item.side)} · {item.leverage}x
                           </strong>
                           <small>
                             {item.qty} @ {priceFmt.format(item.entry_price)} · mark{" "}
@@ -1779,7 +1883,7 @@ export default function Cockpit({
                             onClick={() => void onCloseLive(item.symbol)}
                             disabled={executionBusy}
                           >
-                            Close
+                            Закрыть
                           </button>
                         )}
                       </div>
@@ -1800,10 +1904,10 @@ export default function Cockpit({
           <section className="position-card">
             <div className="card-head compact">
               <div>
-                <span className="eyebrow">POSITION · PAPER</span>
+                <span className="eyebrow">ПОЗИЦИЯ · PAPER</span>
                 <h3>
                   {position
-                    ? `${position.symbol} ${position.side.toUpperCase()}`
+                    ? `${position.symbol} ${sideLabel(position.side)}`
                     : "Нет позиции"}
                   {positions.length > 1 ? ` +${positions.length - 1}` : ""}
                 </h3>
@@ -1814,7 +1918,7 @@ export default function Cockpit({
               <>
                 <div className="pnl-block">
                   <div>
-                    <span>Unrealized PnL</span>
+                    <span>Нереализованный PnL</span>
                     <strong className={position.unrealized_pnl >= 0 ? "positive" : "negative"}>
                       {moneyFmt.format(position.unrealized_pnl)}
                     </strong>
@@ -1824,16 +1928,16 @@ export default function Cockpit({
                   </div>
                 </div>
                 <div className="position-grid">
-                  <div><span>Entry</span><strong>{priceFmt.format(position.entry_price)}</strong></div>
-                  <div><span>Mark</span><strong>{priceFmt.format(position.mark_price)}</strong></div>
-                  <div><span>Stop</span><strong className="negative">{priceFmt.format(position.stop_price)}</strong></div>
-                  <div><span>TP</span><strong className="positive">{priceFmt.format(position.take_profit)}</strong></div>
-                  <div><span>Liq</span><strong className="warning">{priceFmt.format(position.liquidation_price)}</strong></div>
-                  <div><span>Distance</span><strong>{pct(position.distance_to_liq_pct)}</strong></div>
-                  <div><span>Qty</span><strong>{position.qty}</strong></div>
-                  <div><span>Margin</span><strong>{moneyFmt.format(position.margin)}</strong></div>
+                  <div><span>Вход</span><strong>{priceFmt.format(position.entry_price)}</strong></div>
+                  <div><span>Текущая</span><strong>{priceFmt.format(position.mark_price)}</strong></div>
+                  <div><span>Стоп</span><strong className="negative">{priceFmt.format(position.stop_price)}</strong></div>
+                  <div><span>Тейк</span><strong className="positive">{priceFmt.format(position.take_profit)}</strong></div>
+                  <div><span>Ликв.</span><strong className="warning">{priceFmt.format(position.liquidation_price)}</strong></div>
+                  <div><span>До ликв.</span><strong>{pct(position.distance_to_liq_pct)}</strong></div>
+                  <div><span>Кол-во</span><strong>{position.qty}</strong></div>
+                  <div><span>Маржа</span><strong>{moneyFmt.format(position.margin)}</strong></div>
                   <div>
-                    <span>Risk</span>
+                    <span>Риск</span>
                     <strong>
                       {moneyFmt.format(
                         Math.abs(position.entry_price - position.stop_price) * position.qty,
@@ -1847,7 +1951,7 @@ export default function Cockpit({
                 </div>
                 <div className="liq-bar">
                   <div className="liq-bar-fill" style={{ width: `${Math.max(12, 100 - position.distance_to_liq_pct * 4)}%` }} />
-                  <span>liq buffer {pct(position.distance_to_liq_pct)}</span>
+                  <span>буфер до ликв. {pct(position.distance_to_liq_pct)}</span>
                 </div>
                 <div className="button-row">
                   <button
@@ -1855,13 +1959,13 @@ export default function Cockpit({
                     onClick={() => void onClosePaperPosition(position.id)}
                     disabled={paperBusy}
                   >
-                    Close position
+                    Закрыть позицию
                   </button>
                 </div>
               </>
             ) : (
               <p className="muted">
-                Paper-позиций нет. Запустите engine — вход появится при подтверждённом сигнале.
+                Paper-позиций нет. Запустите движок — вход появится при подтверждённом сигнале.
               </p>
             )}
           </section>
@@ -1869,14 +1973,14 @@ export default function Cockpit({
           {positions.length > 1 && (
             <section className="panel-card positions-list-card">
               <div className="card-head compact">
-                <span className="eyebrow">OPEN POSITIONS</span>
+                <span className="eyebrow">ОТКРЫТЫЕ ПОЗИЦИИ</span>
                 <span className="badge soft">{positions.length}</span>
               </div>
               {positions.map((item) => (
                 <div className="position-row" key={item.id}>
                   <div>
                     <strong>
-                      {item.symbol} {item.side.toUpperCase()}
+                      {item.symbol} {sideLabel(item.side)}
                     </strong>
                     <small>
                       {item.qty} @ {priceFmt.format(item.entry_price)} · PnL{" "}
@@ -1890,7 +1994,7 @@ export default function Cockpit({
                     onClick={() => void onClosePaperPosition(item.id)}
                     disabled={paperBusy}
                   >
-                    Close
+                    Закрыть
                   </button>
                 </div>
               ))}
@@ -1900,8 +2004,8 @@ export default function Cockpit({
           <section className="signal-card">
             <div className="card-head compact">
               <div>
-                <span className="eyebrow">DETERMINISTIC SIGNAL · LIVE</span>
-                <h3>Engine decision</h3>
+                <span className="eyebrow">СИГНАЛ ЯДРА · LIVE</span>
+                <h3>Решение ядра</h3>
               </div>
               <span
                 className={`badge ${
@@ -1919,14 +2023,14 @@ export default function Cockpit({
               <>
                 <div className="signal-line">
                   <strong className={evaluation.direction === "long" ? "positive" : evaluation.direction === "short" ? "negative" : "muted"}>
-                    {evaluation.direction?.toUpperCase() ?? "NO DIRECTION"}
+                    {evaluation.direction === "long" ? "ЛОНГ" : evaluation.direction === "short" ? "ШОРТ" : "—"}
                   </strong>
                   <span className="muted">{evaluation.timeframe.toUpperCase()}</span>
-                  <span className="muted">zones {evaluation.zones_count}</span>
+                  <span className="muted">зон {evaluation.zones_count}</span>
                 </div>
                 <div className="signal-confidence">
                   <div style={{ width: `${Math.round(evaluation.confidence * 100)}%` }} />
-                  <span>{Math.round(evaluation.confidence * 100)}% confidence</span>
+                  <span>{Math.round(evaluation.confidence * 100)}% уверенность</span>
                 </div>
                 {evaluation.conflict && (
                   <div className="signal-conflict">
@@ -1948,26 +2052,26 @@ export default function Cockpit({
           <section className="risk-card">
             <div className="card-head compact">
               <div>
-                <span className="eyebrow">RISK CONTROL</span>
+                <span className="eyebrow">РИСК-КОНТРОЛЬ</span>
                 <h3>Портфель</h3>
               </div>
               <span className="badge soft">2–5%</span>
             </div>
             <div className="risk-row">
-              <span>Portfolio heat</span>
+              <span>Нагрузка портфеля</span>
               <strong>{risk ? pct(risk.portfolio_heat_pct) : "—"}</strong>
             </div>
             <div className="risk-meter"><div style={{ width: `${Math.min(100, (risk?.portfolio_heat_pct ?? 0) * 10)}%` }} /></div>
             <div className="risk-row">
-              <span>Daily loss limit</span>
+              <span>Дневной лимит убытка</span>
               <strong>{risk ? `${risk.max_daily_loss_pct}%` : "—"}</strong>
             </div>
             <div className="risk-row">
-              <span>Max drawdown</span>
+              <span>Макс. просадка</span>
               <strong>{risk ? `${risk.max_drawdown_pct}%` : "—"}</strong>
             </div>
             <div className="risk-row">
-              <span>Max positions</span>
+              <span>Макс. позиций</span>
               <strong>{risk ? risk.max_positions : "—"}</strong>
             </div>
             <div className="risk-note">Ликвидация проверяется до входа: буфер ≥ 0.5 ATR.</div>
@@ -1976,17 +2080,17 @@ export default function Cockpit({
           <section className="ai-card">
             <div className="card-head compact">
               <div>
-                <span className="eyebrow">AI ASSISTANT</span>
+                <span className="eyebrow">AI-АССИСТЕНТ</span>
                 <h3>Контекст и решения</h3>
               </div>
               <span className={`badge ${health?.llm_configured ? "live" : "soft"}`}>
-                {health?.llm_configured ? "LLM LIVE" : "LLM OFF"}
+                {health?.llm_configured ? "LLM ON" : "LLM OFF"}
               </span>
             </div>
             <div className="chat-log">
               {messages.map((message) => (
                 <div className={`chat-message ${message.role}`} key={message.id}>
-                  <div className="chat-role">{message.role === "user" ? "YOU" : "AGENT"}</div>
+                  <div className="chat-role">{message.role === "user" ? "ВЫ" : "АГЕНТ"}</div>
                   <div className="chat-content">{message.content}</div>
                   {message.meta && <div className="chat-meta">{message.meta}</div>}
                 </div>
@@ -2010,7 +2114,7 @@ export default function Cockpit({
                 placeholder="Спросите агента…"
               />
               <button className="primary-button" onClick={() => void send()} disabled={chatBusy || !chatInput.trim()}>
-                Send
+                Отправить
               </button>
             </div>
           </section>
@@ -2018,7 +2122,7 @@ export default function Cockpit({
           <section className="approval-card">
             <div className="card-head compact">
               <div>
-                <span className="eyebrow">HITL · APPROVALS</span>
+                <span className="eyebrow">HITL · РЕШЕНИЯ</span>
                 <h3>Решения человека</h3>
               </div>
               <span className={`badge ${(paper?.approvals.length ?? 0) ? "warn" : "soft"}`}>
@@ -2027,27 +2131,27 @@ export default function Cockpit({
             </div>
             {(paper?.approvals.length ?? 0) === 0 && (
               <p className="muted approval-empty">
-                Нет ожидающих решений. При неуверенном сигнале engine создаст запрос.
+                Нет ожидающих решений. При неуверенном сигнале движок создаст запрос.
               </p>
             )}
             {(paper?.approvals ?? []).slice(0, 3).map((approval) => (
               <div className="approval-item" key={approval.id}>
                 <div className="approval-head">
                   <strong>
-                    {approval.side.toUpperCase()} {approval.symbol}
+                    {sideLabel(approval.side)} {approval.symbol}
                   </strong>
                   <span className="badge warn">
                     {approval.payload.mode === "live" ? "LIVE · " : ""}
                     {Math.round(approval.confidence * 100)}%
                   </span>
                 </div>
-                <p>{approval.reasons.join("; ") || "HITL: confidence below auto threshold"}</p>
+                <p>{approval.reasons.join("; ") || "HITL: уверенность ниже порога авто-входа"}</p>
                 <div className="approval-meta">
-                  {approval.timeframe.toUpperCase()} · entry{" "}
-                  {String(approval.payload.entry ?? "market")} ·{" "}
+                  {approval.timeframe.toUpperCase()} · вход{" "}
+                  {String(approval.payload.entry ?? "по рынку")} ·{" "}
                   {approval.payload.mode === "live"
                     ? "РЕАЛЬНЫЙ ордер после approve"
-                    : "paper only"}
+                    : "только paper"}
                 </div>
                 <div className="approval-actions">
                   <button
@@ -2071,7 +2175,7 @@ export default function Cockpit({
 
           <section className="event-card">
             <div className="card-head compact">
-              <span className="eyebrow">EVENT FEED</span>
+              <span className="eyebrow">ЛЕНТА СОБЫТИЙ</span>
               <span className="badge soft">PAPER</span>
             </div>
             {paperEvents.slice(0, 4).map((event) => (
@@ -2097,12 +2201,12 @@ export default function Cockpit({
       </div>
 
       <footer className="statusbar">
-        <span className={error ? "negative" : "positive"}>● API {error ? "offline" : "online"}</span>
-        <span>latency: {latency} ms</span>
-        <span>DB: {health?.database ? "connected" : "demo fallback"}</span>
-        <span>LLM: {health?.llm_configured ? "configured" : "not configured"}</span>
-        <span>notify: {health?.notifications_configured ? "TG/VK on" : "not configured"}</span>
-        <span>market: Binance USDⓈ-M live · paper execution</span>
+        <span className={error ? "negative" : "positive"}>● API {error ? "офлайн" : "онлайн"}</span>
+        <span>задержка: {latency} ms</span>
+        <span>БД: {health?.database ? "подключена" : "демо"}</span>
+        <span>LLM: {health?.llm_configured ? "настроен" : "не настроен"}</span>
+        <span>уведомления: {health?.notifications_configured ? "TG/VK вкл" : "не настроены"}</span>
+        <span>рынок: Binance USDⓈ-M · paper</span>
         <span className="statusbar-right">v0.1.0 · UTC {new Date().toISOString().slice(11, 19)}</span>
       </footer>
 

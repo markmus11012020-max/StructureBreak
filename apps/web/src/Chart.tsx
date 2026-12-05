@@ -14,15 +14,18 @@ interface ChartProps {
   candles: Candle[];
   zones: Zone[];
   position?: PaperPosition | null;
+  resetKey?: string;
 }
 
-export default function Chart({ candles, zones, position }: ChartProps) {
+export default function Chart({ candles, zones, position, resetKey = "" }: ChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const positionLinesRef = useRef<IPriceLine[]>([]);
+  const lastResetKeyRef = useRef<string | null>(null);
+  const hasDataRef = useRef(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -51,7 +54,7 @@ export default function Chart({ candles, zones, position }: ChartProps) {
         borderColor: "#1c2738",
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 6,
+        rightOffset: 12,
       },
       handleScroll: { mouseWheel: true, pressedMouseMove: true },
       handleScale: { mouseWheel: true, pinch: true },
@@ -114,10 +117,21 @@ export default function Chart({ candles, zones, position }: ChartProps) {
       value: candle.volume,
       color: candle.close >= candle.open ? "rgba(25,195,125,0.35)" : "rgba(255,92,92,0.35)",
     }));
+    if (candleData.length === 0) {
+      hasDataRef.current = false;
+      lastResetKeyRef.current = null;
+    }
+    const shouldFit =
+      candleData.length > 0 &&
+      (!hasDataRef.current || lastResetKeyRef.current !== resetKey);
     candleSeriesRef.current.setData(candleData);
     volumeSeriesRef.current.setData(volumeData);
-    chartRef.current?.timeScale().fitContent();
-  }, [candles]);
+    if (shouldFit) {
+      chartRef.current?.timeScale().fitContent();
+      hasDataRef.current = true;
+      lastResetKeyRef.current = resetKey;
+    }
+  }, [candles, resetKey]);
 
   useEffect(() => {
     const series = candleSeriesRef.current;
@@ -130,16 +144,16 @@ export default function Chart({ candles, zones, position }: ChartProps) {
     const zone = zones.at(-1);
     if (!zone) return;
     const lines = [
-      { price: zone.profile.poc, color: "#f5b83d", title: "POC" },
-      { price: zone.profile.vah, color: "#35c2e8", title: "VAH" },
-      { price: zone.profile.val, color: "#35c2e8", title: "VAL" },
+      { price: zone.profile.poc, color: "rgba(245,184,61,0.75)", title: "POC" },
+      { price: zone.profile.vah, color: "rgba(53,194,232,0.65)", title: "VAH" },
+      { price: zone.profile.val, color: "rgba(53,194,232,0.65)", title: "VAL" },
     ];
     priceLinesRef.current = lines.map((line) =>
       series.createPriceLine({
         price: line.price,
         color: line.color,
         lineWidth: 1,
-        lineStyle: 2,
+        lineStyle: 1,
         axisLabelVisible: true,
         title: line.title,
       }),
@@ -156,17 +170,17 @@ export default function Chart({ candles, zones, position }: ChartProps) {
     if (!position) return;
 
     const levels = [
-      { price: position.entry_price, color: "#e8eef7", title: "ENTRY" },
-      { price: position.stop_price, color: "#ff5c5c", title: "SL" },
-      { price: position.take_profit, color: "#19c37d", title: "TP" },
-      { price: position.liquidation_price, color: "#f5b83d", title: "LIQ" },
+      { price: position.entry_price, color: "rgba(232,238,247,0.75)", title: "ENTRY" },
+      { price: position.stop_price, color: "rgba(255,92,92,0.75)", title: "SL" },
+      { price: position.take_profit, color: "rgba(25,195,125,0.75)", title: "TP" },
+      { price: position.liquidation_price, color: "rgba(245,184,61,0.75)", title: "LIQ" },
     ].filter((line) => line.price > 0);
     positionLinesRef.current = levels.map((line) =>
       series.createPriceLine({
         price: line.price,
         color: line.color,
         lineWidth: 1,
-        lineStyle: 2,
+        lineStyle: 1,
         axisLabelVisible: true,
         title: line.title,
       }),
