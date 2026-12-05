@@ -257,6 +257,29 @@ class PaperResetRequest(BaseModel):
     initial_equity: float | None = Field(default=None, ge=100.0, le=1_000_000.0)
 
 
+class ExecutionStateOut(BaseModel):
+    mode: str
+    armed_at: datetime | None = None
+    live_connected: bool = False
+    live_label: str | None = None
+    live_testnet: bool | None = None
+    max_notional_usdt: float = 100.0
+    pending_live_approvals: int = 0
+    open_live_positions: int = 0
+    last_error: str | None = None
+
+
+class ExecutionModeRequest(BaseModel):
+    mode: Literal["paper", "live"]
+    confirm: str = ""
+    totp_code: str | None = None
+    max_notional_usdt: float | None = Field(default=None, ge=10.0, le=1000.0)
+
+
+class ExecutionCloseRequest(BaseModel):
+    symbol: str = Field(min_length=3, max_length=32)
+
+
 class DataCoverageOut(BaseModel):
     symbol: str
     timeframe: str

@@ -14,6 +14,11 @@ from .config import get_settings
 from .db import get_session
 from .demo import demo_candles, demo_facts, demo_zones, symbol_list
 from .engine_routes import evaluate_market
+from .execution_service import (
+    flatten_live_positions,
+    get_execution_settings,
+    set_execution_mode,
+)
 from .models import User
 from .paper_service import kill_switch as paper_kill_switch
 from .paper_service import paper_state
@@ -227,12 +232,27 @@ async def kill_switch(
     result = await paper_kill_switch(
         session, user.tenant_id, request.scope, request.confirm
     )
+    extra = ""
+    if result["status"] == "accepted":
+        exec_settings = await get_execution_settings(session, user.tenant_id)
+        if exec_settings.mode == "live":
+            await set_execution_mode(
+                session, user.tenant_id, "paper", confirm="PAPER"
+            )
+            extra = " · LIVE disarmed"
+        if request.scope == "flatten_all":
+            closed_live, live_error = await flatten_live_positions(
+                session, user.tenant_id
+            )
+            extra += f" · live closed {closed_live}"
+            if live_error:
+                extra += f" ({live_error})"
     return KillSwitchResponse(
         status=str(result["status"]),
         scope=request.scope,
         message=(
             f"Paper engine stopped · closed {result['closed']} · "
-            f"rejected approvals {result['rejected']}"
+            f"rejected approvals {result['rejected']}{extra}"
             if result["status"] == "accepted"
             else "flatten_all requires confirm=true"
         ),

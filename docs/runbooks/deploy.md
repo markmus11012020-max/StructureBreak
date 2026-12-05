@@ -121,6 +121,16 @@ ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak 
   `paper_approvals`, `notification_outbox`.
 - Чтобы остановить новые входы: cockpit **STOP TRADING** или `POST /api/v1/paper/stop`.
 
+## LIVE execution
+
+- Включается только в cockpit **Settings → Execution Mode**, по умолчанию PAPER.
+- Требует live Binance-ключ (testnet=false), отсутствие paper-позиций, подтверждение `LIVE` и TOTP при включённом 2FA.
+- `paper-worker` в LIVE-режиме создаёт только approvals; реальные ордера отправляются после approve.
+- Ордера: MARKET entry + STOP_MARKET/TAKE_PROFIT_MARKET с `closePosition=true`; в hedge-mode передаётся `positionSide`.
+- Лимит `max_notional_usdt` по умолчанию 100; риск 2%; мин. notional Binance проверяется.
+- `STOP TRADING`/kill switch выключает LIVE; `flatten_all` закрывает позиции по рынку.
+- Binance testnet — отдельный ключ и отдельный аккаунт; live-ключ для testnet не работает.
+
 ## Данные
 
 - Каталог: `/opt/structurebreak/data` (volume `./data:/app/data`).

@@ -338,6 +338,18 @@ export interface PaperState {
   stats: PaperStats;
 }
 
+export interface ExecutionState {
+  mode: "paper" | "live";
+  armed_at: string | null;
+  live_connected: boolean;
+  live_label: string | null;
+  live_testnet: boolean | null;
+  max_notional_usdt: number;
+  pending_live_approvals: number;
+  open_live_positions: number;
+  last_error: string | null;
+}
+
 export interface PaperEvent {
   id: string;
   severity: string;

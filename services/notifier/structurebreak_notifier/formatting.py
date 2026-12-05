@@ -41,9 +41,11 @@ def format_approvals(approvals: list[dict[str, Any]]) -> str:
         if item.get("symbol"):
             confidence = float(item.get("confidence", 0))
             reasons = "; ".join(item.get("reasons") or [])
+            live = (item.get("payload") or {}).get("mode") == "live"
             lines.append(
-                f"{str(item.get('id', ''))[:8]} · {item.get('symbol')} "
-                f"{str(item.get('side')).upper()} · {confidence:.0%} · {reasons}"
+                f"{'LIVE ' if live else ''}{str(item.get('id', ''))[:8]} · "
+                f"{item.get('symbol')} {str(item.get('side')).upper()} · "
+                f"{confidence:.0%} · {reasons}"
             )
         else:
             lines.append(

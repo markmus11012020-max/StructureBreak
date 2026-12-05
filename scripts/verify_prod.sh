@@ -15,6 +15,10 @@ echo "== paper"
 docker compose exec -T api curl -sS -H "$AUTH" 'http://127.0.0.1:8000/api/v1/paper/state' \
   | python3 -c 'import sys,json; d=json.load(sys.stdin); a=d["account"]; print("running", a["is_running"], "halted", a["halted"], "equity", a["equity"], "open_positions", len(d["positions"]), "approvals", len(d["approvals"]), "last_error", a["last_error"])'
 
+echo "== execution"
+docker compose exec -T api curl -sS -H "$AUTH" 'http://127.0.0.1:8000/api/v1/execution/state'
+echo
+
 echo "== coverage"
 docker compose exec -T api curl -sS -H "$AUTH" 'http://127.0.0.1:8000/api/v1/data/coverage'
 

@@ -7,6 +7,7 @@ import os
 from sqlalchemy import select
 
 from .db import get_session_factory, init_db
+from .execution_service import live_cycle
 from .models import PaperAccount
 from .notification_service import deliver_pending
 from .paper_service import run_cycle
@@ -31,6 +32,7 @@ async def run_once() -> int:
                 continue
             try:
                 await run_cycle(session, current)
+                await live_cycle(session, current)
                 await session.commit()
                 processed += 1
             except Exception as exc:  # noqa: BLE001 - a cycle must never kill the worker

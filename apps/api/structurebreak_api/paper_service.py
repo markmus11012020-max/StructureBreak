@@ -24,6 +24,7 @@ from .market_routes import fetch_klines
 from .market_routes import ticker as fetch_ticker_route
 from .models import (
     Event,
+    ExecutionSettings,
     NotificationOutbox,
     PaperAccount,
     PaperApproval,
@@ -334,6 +335,7 @@ def build_plan(
     risk_pct: float,
     leverage: int,
     rr: float,
+    max_notional_cap: float | None = None,
     confidence: float,
     timeframe: str,
     reasons: list[str],
@@ -361,6 +363,8 @@ def build_plan(
         return None, f"stop distance {stop_pct:.2f}% too tight"
 
     max_notional = equity * leverage / MAX_POSITIONS
+    if max_notional_cap is not None:
+        max_notional = min(max_notional, max_notional_cap)
     sizing = position_size(
         equity=equity,
         risk_pct=risk_pct,
@@ -814,6 +818,11 @@ async def run_cycle(session: AsyncSession, account: PaperAccount) -> None:
         except Exception:  # noqa: BLE001
             continue
     await _mark_and_exit(session, account, prices)
+
+    exec_settings = await session.get(ExecutionSettings, account.tenant_id)
+    if exec_settings is not None and exec_settings.mode == "live":
+        account.last_cycle_at = utcnow()
+        return
 
     if not account.is_running or account.halted:
         account.last_cycle_at = utcnow()

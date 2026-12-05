@@ -47,7 +47,7 @@ def main() -> None:
             continue
         updates[key] = value
 
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")  # noqa: UP017
     backup = ENV_PATH.with_name(f".env.bak.{timestamp}")
     shutil.copy2(ENV_PATH, backup)
     os.chmod(backup, 0o600)

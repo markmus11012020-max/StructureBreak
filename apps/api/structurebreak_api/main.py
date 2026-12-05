@@ -14,6 +14,7 @@ from .config import get_settings
 from .data_routes import router as data_router
 from .db import get_session_factory, init_db
 from .engine_routes import router as engine_router
+from .execution_routes import router as execution_router
 from .market_routes import router as market_router
 from .models import DataJob
 from .paper_routes import router as paper_router
@@ -77,6 +78,7 @@ app.include_router(auth_router)
 app.include_router(binance_router)
 app.include_router(market_router)
 app.include_router(engine_router)
+app.include_router(execution_router)
 app.include_router(paper_router)
 
 

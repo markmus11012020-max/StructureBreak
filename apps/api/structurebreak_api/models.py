@@ -290,6 +290,16 @@ class NotificationOutbox(TimestampMixin, Base):
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ExecutionSettings(TimestampMixin, Base):
+    __tablename__ = "execution_settings"
+
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(16), default="paper", nullable=False)
+    armed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    max_notional_usdt: Mapped[float] = mapped_column(Numeric(18, 2), default=100.0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class BacktestRun(TimestampMixin, Base):
     __tablename__ = "backtest_runs"
 

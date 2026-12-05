@@ -4,8 +4,23 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
+from structurebreak_api import notification_service as notification_service_module
 from structurebreak_api.models import Base, NotificationOutbox
 from structurebreak_api.notification_service import deliver_pending
+
+
+class _EmptySettings:
+    telegram_bot_token = ""
+    telegram_admin_id = 0
+    vk_group_token = ""
+    vk_admin_id = 0
+
+
+@pytest.fixture(autouse=True)
+def disable_notification_channels(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        notification_service_module, "get_settings", lambda: _EmptySettings()
+    )
 
 
 @pytest.fixture

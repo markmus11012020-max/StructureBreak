@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     binance_api_key: str = ""
     binance_api_secret: str = ""
 
-    llm_primary_base_url: str = "https://opencode.ai/inference"
+    llm_primary_base_url: str = "https://opencode.ai/inference/v1"
     llm_primary_api_key: str = ""
     llm_primary_model: str = "deepseek-v4.1-flash"
     llm_primary_timeout_seconds: int = 60

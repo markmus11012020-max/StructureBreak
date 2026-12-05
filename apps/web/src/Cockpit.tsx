@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Chart from "./Chart";
 import {
   approvePaperApproval,
+  closeLivePosition,
   closePaperPosition,
   fetchCandles,
   fetchDataCoverage,
   fetchDataJobs,
   downloadData,
+  fetchExecutionState,
   fetchHealth,
   fetchHistoryCandles,
   fetchHistoryZones,
@@ -28,6 +30,7 @@ import {
   runBacktest,
   sendChat,
   sendTestNotification,
+  setExecutionMode,
   setupTotp,
   startPaper,
   stopPaper,
@@ -42,6 +45,7 @@ import type {
   DataCoverage,
   DataJob,
   EngineEvaluation,
+  ExecutionState,
   Health,
   MarketContext,
   PaperEvent,
@@ -189,6 +193,11 @@ export default function Cockpit({
   const [candles, setCandles] = useState<Candle[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [paper, setPaper] = useState<PaperState | null>(null);
+  const [execution, setExecution] = useState<ExecutionState | null>(null);
+  const [executionBusy, setExecutionBusy] = useState(false);
+  const [liveConfirm, setLiveConfirm] = useState("");
+  const [liveTotp, setLiveTotp] = useState("");
+  const [liveNotional, setLiveNotional] = useState("100");
   const [liveOverview, setLiveOverview] = useState<BinanceOverview | null>(null);
   const [liveOverviewError, setLiveOverviewError] = useState<string | null>(null);
   const [paperEvents, setPaperEvents] = useState<PaperEvent[]>([]);
@@ -271,6 +280,20 @@ export default function Cockpit({
     }
   }, []);
 
+  const refreshExecution = useCallback(async () => {
+    try {
+      setExecution(await fetchExecutionState());
+    } catch {
+      // execution state is optional in paper-only deployments
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshExecution();
+    const timer = window.setInterval(() => void refreshExecution(), 5000);
+    return () => window.clearInterval(timer);
+  }, [refreshExecution]);
+
   useEffect(() => {
     void refreshPaper();
     void refreshPaperEvents();
@@ -329,6 +352,10 @@ export default function Cockpit({
     paper?.account.initial_equity,
     paper?.account.timeframe,
   ]);
+
+  useEffect(() => {
+    if (execution) setLiveNotional(String(execution.max_notional_usdt));
+  }, [execution?.max_notional_usdt]);
 
   const load = useCallback(async (sym: string) => {
     const started = performance.now();
@@ -581,6 +608,72 @@ export default function Cockpit({
     }
   };
 
+  const onEnableLive = async () => {
+    if (liveConfirm !== "LIVE") {
+      setToast("Введите LIVE заглавными буквами");
+      return;
+    }
+    const notional = Number(liveNotional);
+    if (!Number.isFinite(notional) || notional < 10 || notional > 1000) {
+      setToast("Max notional должен быть 10–1000 USDT");
+      return;
+    }
+    setExecutionBusy(true);
+    try {
+      const next = await setExecutionMode({
+        mode: "live",
+        confirm: liveConfirm,
+        totp_code: liveTotp || undefined,
+        max_notional_usdt: notional,
+      });
+      setExecution(next);
+      setLiveConfirm("");
+      setLiveTotp("");
+      setToast("LIVE включён: реальные ордера только после approve");
+      void refreshPaperEvents();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "live mode failed");
+    } finally {
+      setExecutionBusy(false);
+    }
+  };
+
+  const onDisableLive = async () => {
+    setExecutionBusy(true);
+    try {
+      const next = await setExecutionMode({ mode: "paper", confirm: "PAPER" });
+      setExecution(next);
+      setToast("LIVE выключен, новые реальные ордера не отправляются");
+      void refreshPaperEvents();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "paper mode failed");
+    } finally {
+      setExecutionBusy(false);
+    }
+  };
+
+  const onCloseLive = async (symbol: string) => {
+    if (!window.confirm(`Закрыть реальную позицию ${symbol} по рынку?`)) return;
+    setExecutionBusy(true);
+    try {
+      await closeLivePosition(symbol);
+      setToast(`${symbol}: реальная позиция закрыта`);
+      await refreshExecution();
+      if (binanceConnected) {
+        try {
+          setLiveOverview(await fetchBinanceOverview());
+        } catch {
+          // overview is optional
+        }
+      }
+      void refreshPaperEvents();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "close failed");
+    } finally {
+      setExecutionBusy(false);
+    }
+  };
+
   const onSavePaperSettings = async () => {
     const riskPct = Number(riskInput);
     const leverage = Number(leverageInput);
@@ -825,8 +918,16 @@ export default function Cockpit({
             <div className="brand-name">STRUCTURE BREAK</div>
             <div className="brand-sub">BOS · CHoCH · VOLUME PROFILE</div>
           </div>
-          <span className={`badge ${account?.is_running ? "live" : "soft"}`}>
-            {account?.halted ? "HALTED" : account?.is_running ? "PAPER" : "PAPER OFF"}
+          <span className={`badge ${execution?.mode === "live" ? "warn" : account?.is_running ? "live" : "soft"}`}>
+            {execution?.mode === "live"
+              ? "LIVE"
+              : (execution?.open_live_positions ?? 0) > 0
+                ? "PAPER · LIVE POS"
+                : account?.halted
+                  ? "HALTED"
+                  : account?.is_running
+                    ? "PAPER"
+                    : "PAPER OFF"}
           </span>
         </div>
 
@@ -1425,6 +1526,104 @@ export default function Cockpit({
               </p>
             </section>
           )}
+
+          {tab === "settings" && (
+            <section className="panel-card execution-card">
+              <span className="eyebrow">EXECUTION MODE</span>
+              <h3>Paper / Live</h3>
+              <p className="muted">
+                LIVE отправляет реальные ордера на Binance текущим live-ключом и только после
+                вашего approve. Binance testnet — отдельный ключ, сюда не подходит.
+              </p>
+              <div className="execution-status">
+                <span className={`badge ${execution?.mode === "live" ? "warn" : "soft"}`}>
+                  {execution?.mode === "live" ? "LIVE" : "PAPER"}
+                </span>
+                <span className="muted">
+                  {execution?.live_connected
+                    ? `Binance: ${execution.live_label} · ${
+                        execution.live_testnet ? "TESTNET" : "LIVE"
+                      }`
+                    : "Live Binance key не подключён"}
+                </span>
+              </div>
+              <div className="risk-row">
+                <span>Pending live approvals</span>
+                <strong>{execution?.pending_live_approvals ?? 0}</strong>
+              </div>
+              <div className="risk-row">
+                <span>Open live positions</span>
+                <strong>{execution?.open_live_positions ?? 0}</strong>
+              </div>
+              {execution?.mode === "live" ? (
+                <div className="button-row">
+                  <button
+                    className="danger-ghost"
+                    onClick={() => void onDisableLive()}
+                    disabled={executionBusy}
+                  >
+                    Выключить LIVE
+                  </button>
+                  <span className="muted">
+                    Открытые live-позиции остаются под SL/TP; закрыть можно в Binance overview.
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="settings-grid">
+                    <label>
+                      Max notional, USDT
+                      <input
+                        inputMode="decimal"
+                        value={liveNotional}
+                        onChange={(event) => setLiveNotional(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Подтверждение
+                      <input
+                        value={liveConfirm}
+                        onChange={(event) => setLiveConfirm(event.target.value)}
+                        placeholder="Введите LIVE"
+                      />
+                    </label>
+                    {totpEnabled && (
+                      <label>
+                        TOTP код
+                        <input
+                          inputMode="numeric"
+                          value={liveTotp}
+                          onChange={(event) => setLiveTotp(event.target.value)}
+                          maxLength={6}
+                          placeholder="6 цифр"
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div className="button-row">
+                    <button
+                      className="danger-ghost"
+                      onClick={() => void onEnableLive()}
+                      disabled={
+                        executionBusy ||
+                        !execution?.live_connected ||
+                        execution.live_testnet === true ||
+                        liveConfirm !== "LIVE"
+                      }
+                    >
+                      Включить LIVE
+                    </button>
+                    <span className="muted">
+                      Реальные ордера только после approve. По умолчанию PAPER.
+                    </span>
+                  </div>
+                </>
+              )}
+              {execution?.last_error && (
+                <div className="paper-error">{execution.last_error}</div>
+              )}
+            </section>
+          )}
         </main>
 
         <aside className="rightbar">
@@ -1436,10 +1635,22 @@ export default function Cockpit({
               </div>
               <span
                 className={`badge ${
-                  account?.halted ? "warn" : account?.is_running ? "live" : "soft"
+                  account?.halted
+                    ? "warn"
+                    : execution?.mode === "live"
+                      ? "warn"
+                      : account?.is_running
+                        ? "live"
+                        : "soft"
                 }`}
               >
-                {account?.halted ? "HALTED" : account?.is_running ? "RUNNING" : "STOPPED"}
+                {execution?.mode === "live"
+                  ? "LIVE ARMED"
+                  : account?.halted
+                    ? "HALTED"
+                    : account?.is_running
+                      ? "RUNNING"
+                      : "STOPPED"}
               </span>
             </div>
             {account ? (
@@ -1562,6 +1773,15 @@ export default function Cockpit({
                             PnL {moneyFmt.format(item.unrealized_pnl)} ({pct(item.unrealized_pnl_pct)})
                           </small>
                         </div>
+                        {!liveOverview.testnet && (
+                          <button
+                            className="danger-ghost"
+                            onClick={() => void onCloseLive(item.symbol)}
+                            disabled={executionBusy}
+                          >
+                            Close
+                          </button>
+                        )}
                       </div>
                     ))
                   )}
@@ -1817,21 +2037,25 @@ export default function Cockpit({
                     {approval.side.toUpperCase()} {approval.symbol}
                   </strong>
                   <span className="badge warn">
+                    {approval.payload.mode === "live" ? "LIVE · " : ""}
                     {Math.round(approval.confidence * 100)}%
                   </span>
                 </div>
                 <p>{approval.reasons.join("; ") || "HITL: confidence below auto threshold"}</p>
                 <div className="approval-meta">
                   {approval.timeframe.toUpperCase()} · entry{" "}
-                  {String(approval.payload.entry ?? "market")} · paper only
+                  {String(approval.payload.entry ?? "market")} ·{" "}
+                  {approval.payload.mode === "live"
+                    ? "РЕАЛЬНЫЙ ордер после approve"
+                    : "paper only"}
                 </div>
                 <div className="approval-actions">
                   <button
-                    className="primary-button"
+                    className={approval.payload.mode === "live" ? "danger-ghost" : "primary-button"}
                     onClick={() => void onApprovePaper(approval.id)}
                     disabled={paperBusy}
                   >
-                    Подтвердить
+                    {approval.payload.mode === "live" ? "Отправить реальный ордер" : "Подтвердить"}
                   </button>
                   <button
                     className="danger-ghost"

@@ -11,6 +11,7 @@ import type {
   DataCoverage,
   DataJob,
   EngineEvaluation,
+  ExecutionState,
   Health,
   MarketContext,
   PaperEvent,
@@ -181,6 +182,23 @@ export async function fetchRisk(): Promise<Risk> {
 
 export async function fetchPaperState(): Promise<PaperState> {
   return getJson<PaperState>("/api/v1/paper/state");
+}
+
+export async function fetchExecutionState(): Promise<ExecutionState> {
+  return getJson<ExecutionState>("/api/v1/execution/state");
+}
+
+export async function setExecutionMode(params: {
+  mode: "paper" | "live";
+  confirm: string;
+  totp_code?: string;
+  max_notional_usdt?: number;
+}): Promise<ExecutionState> {
+  return postJson<ExecutionState>("/api/v1/execution/mode", params);
+}
+
+export async function closeLivePosition(symbol: string): Promise<{ status: string; message: string }> {
+  return postJson<{ status: string; message: string }>("/api/v1/execution/close", { symbol });
 }
 
 export async function startPaper(): Promise<PaperState> {

@@ -94,6 +94,7 @@ tests                    unit/integration
 
 - Живые данные Binance USDⓈ-M: тикер, klines, зоны, профиль объёма, контекст W1/D1/H4/H1/M15/M5.
 - Детерминированное ядро: свинги, BOS/CHoCH, sweep, конфликт HTF/LTF, confidence, AUTO/HITL/NO_TRADE.
+- **Execution mode PAPER/LIVE**: по умолчанию PAPER; LIVE отправляет реальные ордера на Binance только после approve каждой сделки, требует confirm `LIVE` и TOTP (если включён).
 - **Paper trading worker**: каждые 60 секунд оценивает BTCUSDT и PAXGUSDT, открывает виртуальные сделки по AUTO или создаёт HITL-запрос, ведёт mark/PnL/ликвидацию, закрывает по SL/TP.
 - Paper risk: 2–5% на сделку, плечо 10–15x, RR 1:2/1:3, max 3 позиции, heat 10%, daily loss 10%, drawdown 20%.
 - Cockpit: live BTC/PAXG цена, POC/VAH/VAL, ENTRY/SL/TP/LIQ на графике, paper equity/PnL, HITL approve/reject, kill switch, journal.
@@ -149,6 +150,19 @@ Paper worker запускается сервисом `paper-worker` и рабо�
 Основные endpoints: `GET /api/v1/paper/state`, `POST /api/v1/paper/start`,
 `POST /api/v1/paper/stop`, `POST /api/v1/paper/settings`,
 `POST /api/v1/paper/approvals/{id}/approve`, `POST /api/v1/paper/positions/{id}/close`.
+
+### LIVE execution (manual approval)
+
+- Переключатель в **Settings → Execution Mode**; по умолчанию PAPER.
+- Для включения LIVE нужен подключённый **live** Binance-ключ, отсутствие открытых paper-позиций, фраза `LIVE` и TOTP-код, если 2FA включён.
+- В LIVE worker не открывает сделки сам: он создаёт live-approval, который уходит в cockpit и Telegram.
+- Только после approve отправляется реальный MARKET-ордер, затем биржевые STOP_MARKET и TAKE_PROFIT_MARKET (`closePosition=true`).
+- `max_notional_usdt` (по умолчанию 100) ограничивает notional; риск 2%, плечо из paper-настроек; проверяется Binance MIN_NOTIONAL.
+- `STOP TRADING` выключает LIVE и paper-входы; `Flatten all` закрывает и paper, и live-позиции.
+- Binance testnet требует отдельный ключ; текущий live-ключ для testnet не подходит.
+
+Endpoints: `GET /api/v1/execution/state`, `POST /api/v1/execution/mode`,
+`POST /api/v1/execution/close`, а approve/reject — через paper approvals.
 
 ### Production: aillix.tech
 

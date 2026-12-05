@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import get_current_user
 from .config import get_settings
 from .db import get_session
+from .execution_service import execute_live_approval
 from .models import Event, NotificationOutbox, User
 from .paper_service import (
     close_position_manual,
@@ -98,6 +99,17 @@ async def approve(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, object]:
+    handled, live_ok, live_message = await execute_live_approval(
+        session, user.tenant_id, approval_id
+    )
+    if handled:
+        if not live_ok:
+            raise HTTPException(status_code=400, detail=live_message)
+        return {
+            "status": live_message,
+            "state": await paper_state(session, user.tenant_id),
+        }
+
     ok, message = await decide_approval(session, user.tenant_id, approval_id, True)
     if not ok:
         raise HTTPException(status_code=400, detail=message)
