@@ -177,6 +177,31 @@ export interface BinanceTestResult {
   message: string;
 }
 
+export interface LivePosition {
+  symbol: string;
+  side: string;
+  qty: number;
+  entry_price: number;
+  mark_price: number;
+  liquidation_price: number;
+  leverage: number;
+  margin: number;
+  unrealized_pnl: number;
+  unrealized_pnl_pct: number;
+  distance_to_liq_pct: number;
+}
+
+export interface BinanceOverview {
+  label: string;
+  testnet: boolean;
+  total_wallet_balance: number;
+  available_balance: number;
+  total_unrealized_pnl: number;
+  total_margin_balance: number;
+  positions: LivePosition[];
+  updated_at: string;
+}
+
 export interface Ticker {
   symbol: string;
   last_price: number;

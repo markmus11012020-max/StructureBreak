@@ -12,6 +12,7 @@ import {
   fetchLiveTicker,
   fetchLiveZones,
   fetchEngineEvaluation,
+  fetchBinanceOverview,
   fetchMarketContext,
   fetchPaperEvents,
   fetchPaperState,
@@ -32,6 +33,7 @@ import {
 import type {
   AuthUser,
   BacktestResult,
+  BinanceOverview,
   Candle,
   ChatMessage,
   DataCoverage,
@@ -177,6 +179,8 @@ export default function Cockpit({
   const [candles, setCandles] = useState<Candle[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [paper, setPaper] = useState<PaperState | null>(null);
+  const [liveOverview, setLiveOverview] = useState<BinanceOverview | null>(null);
+  const [liveOverviewError, setLiveOverviewError] = useState<string | null>(null);
   const [paperEvents, setPaperEvents] = useState<PaperEvent[]>([]);
   const [paperBusy, setPaperBusy] = useState(false);
   const [paperError, setPaperError] = useState<string | null>(null);
@@ -265,6 +269,36 @@ export default function Cockpit({
       window.clearInterval(eventTimer);
     };
   }, [refreshPaper, refreshPaperEvents]);
+
+  useEffect(() => {
+    if (!binanceConnected) {
+      setLiveOverview(null);
+      return;
+    }
+    let active = true;
+    const refreshOverview = async () => {
+      try {
+        const next = await fetchBinanceOverview();
+        if (active) {
+          setLiveOverview(next);
+          setLiveOverviewError(null);
+        }
+      } catch (exc) {
+        if (active) {
+          setLiveOverview(null);
+          setLiveOverviewError(
+            exc instanceof Error ? exc.message : "Binance account unavailable",
+          );
+        }
+      }
+    };
+    void refreshOverview();
+    const timer = window.setInterval(() => void refreshOverview(), 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [binanceConnected]);
 
   useEffect(() => {
     if (!paper) return;
@@ -1287,6 +1321,72 @@ export default function Cockpit({
             )}
             {paperError && <div className="auth-error">{paperError}</div>}
           </section>
+
+          {binanceConnected && (
+            <section className="panel-card live-account-card">
+              <div className="card-head compact">
+                <div>
+                  <span className="eyebrow">BINANCE ACCOUNT · READ ONLY</span>
+                  <h3>{liveOverview?.label ?? "Подключённый счёт"}</h3>
+                </div>
+                <span className={`badge ${liveOverview?.testnet ? "soft" : "live"}`}>
+                  {liveOverview?.testnet ? "TESTNET" : "LIVE"}
+                </span>
+              </div>
+              {liveOverview ? (
+                <>
+                  <div className="paper-stats">
+                    <div>
+                      <span>Wallet</span>
+                      <strong>{moneyFmt.format(liveOverview.total_wallet_balance)}</strong>
+                    </div>
+                    <div>
+                      <span>Available</span>
+                      <strong>{moneyFmt.format(liveOverview.available_balance)}</strong>
+                    </div>
+                    <div>
+                      <span>Unrealized</span>
+                      <strong className={liveOverview.total_unrealized_pnl >= 0 ? "positive" : "negative"}>
+                        {moneyFmt.format(liveOverview.total_unrealized_pnl)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Margin</span>
+                      <strong>{moneyFmt.format(liveOverview.total_margin_balance)}</strong>
+                    </div>
+                  </div>
+                  {liveOverview.positions.length === 0 ? (
+                    <p className="muted">Открытых позиций на Binance нет.</p>
+                  ) : (
+                    liveOverview.positions.map((item) => (
+                      <div className="position-row" key={`${item.symbol}-${item.side}`}>
+                        <div>
+                          <strong>
+                            {item.symbol} {item.side.toUpperCase()} · {item.leverage}x
+                          </strong>
+                          <small>
+                            {item.qty} @ {priceFmt.format(item.entry_price)} · mark{" "}
+                            {priceFmt.format(item.mark_price)} · liq{" "}
+                            <span className="warning">{priceFmt.format(item.liquidation_price)}</span>
+                          </small>
+                          <small className={item.unrealized_pnl >= 0 ? "positive" : "negative"}>
+                            PnL {moneyFmt.format(item.unrealized_pnl)} ({pct(item.unrealized_pnl_pct)})
+                          </small>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                  <div className="paper-note">
+                    Только чтение · ордера не отправляются · обновление 15s
+                  </div>
+                </>
+              ) : liveOverviewError ? (
+                <p className="muted">Binance overview: {liveOverviewError}</p>
+              ) : (
+                <p className="muted">Загрузка счёта Binance…</p>
+              )}
+            </section>
+          )}
 
           <section className="position-card">
             <div className="card-head compact">

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -13,7 +13,7 @@ from structurebreak_execution import BinanceAPIError, BinanceFuturesClient
 from .auth import get_current_user
 from .db import get_session
 from .models import ExchangeAccount, User
-from .secrets import encrypt_secret, mask_secret
+from .secrets import decrypt_secret, encrypt_secret, mask_secret
 
 router = APIRouter(prefix="/api/v1/accounts")
 
@@ -40,6 +40,31 @@ class BinanceAccountOut(BaseModel):
     masked_api_key: str
     permissions_ok: bool
     created_at: datetime
+
+
+class LivePositionOut(BaseModel):
+    symbol: str
+    side: str
+    qty: float
+    entry_price: float
+    mark_price: float
+    liquidation_price: float
+    leverage: int
+    margin: float
+    unrealized_pnl: float
+    unrealized_pnl_pct: float
+    distance_to_liq_pct: float
+
+
+class BinanceOverviewOut(BaseModel):
+    label: str
+    testnet: bool
+    total_wallet_balance: float
+    available_balance: float
+    total_unrealized_pnl: float
+    total_margin_balance: float
+    positions: list[LivePositionOut] = Field(default_factory=list)
+    updated_at: datetime
 
 
 async def _check_binance(api_key: str, api_secret: str, testnet: bool) -> BinanceTestOut:
@@ -153,6 +178,77 @@ async def list_binance(
         )
         for account in accounts
     ]
+
+
+@router.get("/binance/overview", response_model=BinanceOverviewOut)
+async def binance_overview(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> BinanceOverviewOut:
+    account = await session.scalar(
+        select(ExchangeAccount)
+        .where(
+            ExchangeAccount.tenant_id == user.tenant_id,
+            ExchangeAccount.is_active.is_(True),
+        )
+        .order_by(ExchangeAccount.created_at.desc())
+    )
+    if account is None:
+        raise HTTPException(status_code=404, detail="Binance account is not connected")
+    try:
+        api_key = decrypt_secret(account.api_key_encrypted)
+        api_secret = decrypt_secret(account.api_secret_encrypted)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    client = BinanceFuturesClient(api_key, api_secret, testnet=account.testnet, timeout=15.0)
+    try:
+        info = await client.account()
+        rows = await client.position_risk()
+    except BinanceAPIError as exc:
+        raise HTTPException(status_code=400, detail=f"Binance rejected the request: {exc.message}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Binance unavailable: {type(exc).__name__}") from exc
+    finally:
+        await client.close()
+
+    positions: list[LivePositionOut] = []
+    for row in rows:
+        qty = float(row.get("positionAmt", 0) or 0)
+        if qty == 0:
+            continue
+        entry = float(row.get("entryPrice", 0) or 0)
+        mark = float(row.get("markPrice", 0) or 0)
+        liq = float(row.get("liquidationPrice", 0) or 0)
+        leverage = int(float(row.get("leverage", 0) or 0))
+        margin = abs(qty) * entry / leverage if leverage > 0 else 0.0
+        pnl = float(row.get("unRealizedProfit", 0) or 0)
+        positions.append(
+            LivePositionOut(
+                symbol=str(row.get("symbol", "")),
+                side="long" if qty > 0 else "short",
+                qty=abs(qty),
+                entry_price=entry,
+                mark_price=mark,
+                liquidation_price=liq,
+                leverage=leverage,
+                margin=margin,
+                unrealized_pnl=pnl,
+                unrealized_pnl_pct=pnl / margin * 100.0 if margin > 0 else 0.0,
+                distance_to_liq_pct=abs(mark - liq) / mark * 100.0 if mark > 0 else 0.0,
+            )
+        )
+
+    return BinanceOverviewOut(
+        label=account.label,
+        testnet=account.testnet,
+        total_wallet_balance=float(info.get("totalWalletBalance", 0) or 0),
+        available_balance=float(info.get("availableBalance", 0) or 0),
+        total_unrealized_pnl=float(info.get("totalUnrealizedProfit", 0) or 0),
+        total_margin_balance=float(info.get("totalMarginBalance", 0) or 0),
+        positions=positions,
+        updated_at=datetime.now(UTC),
+    )
 
 
 @router.delete("/binance/{account_id}")

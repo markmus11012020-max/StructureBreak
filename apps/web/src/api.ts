@@ -5,6 +5,7 @@ import type {
   AuthUser,
   BacktestResult,
   BinanceAccount,
+  BinanceOverview,
   BinanceTestResult,
   Candle,
   DataCoverage,
@@ -290,6 +291,10 @@ export async function decideApproval(
 
 export async function fetchBinanceAccounts(): Promise<BinanceAccount[]> {
   return getJson<BinanceAccount[]>("/api/v1/accounts/binance");
+}
+
+export async function fetchBinanceOverview(): Promise<BinanceOverview> {
+  return getJson<BinanceOverview>("/api/v1/accounts/binance/overview");
 }
 
 export async function testBinanceAccount(payload: {
