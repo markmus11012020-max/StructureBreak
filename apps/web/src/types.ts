@@ -211,6 +211,19 @@ export interface MarketContext {
   updated_at: string;
 }
 
+export interface EngineEvaluation {
+  symbol: string;
+  timeframe: string;
+  direction: string | null;
+  decision: string;
+  confidence: number;
+  conflict: Record<string, string> | null;
+  reasons: string[];
+  facts: Record<string, unknown>;
+  zones_count: number;
+  profile: Record<string, unknown> | null;
+}
+
 export interface DataCoverage {
   symbol: string;
   timeframe: string;

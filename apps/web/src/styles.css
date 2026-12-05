@@ -957,6 +957,73 @@ h3 {
   padding: 10px;
 }
 
+.signal-card {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(16, 24, 36, 0.92), rgba(11, 17, 25, 0.96));
+}
+
+.signal-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 0 7px;
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.signal-line strong {
+  font-size: 14px;
+  letter-spacing: -0.03em;
+}
+
+.signal-confidence {
+  position: relative;
+  height: 16px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #121b27;
+  overflow: hidden;
+}
+
+.signal-confidence div {
+  height: 100%;
+  background: linear-gradient(90deg, rgba(53, 194, 232, 0.25), rgba(53, 194, 232, 0.65));
+}
+
+.signal-confidence span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #c9eaf5;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.signal-conflict {
+  margin-bottom: 7px;
+  padding: 6px 7px;
+  border: 1px solid rgba(245, 184, 61, 0.3);
+  border-radius: 4px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.signal-reasons {
+  margin: 0;
+  padding-left: 14px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1.5;
+}
+
 .pnl-block {
   display: flex;
   justify-content: space-between;

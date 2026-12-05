@@ -12,6 +12,7 @@ from .binance_routes import router as binance_router
 from .config import get_settings
 from .data_routes import router as data_router
 from .db import init_db
+from .engine_routes import router as engine_router
 from .market_routes import router as market_router
 from .routes import router
 from .schemas import HealthOut
@@ -56,6 +57,7 @@ app.include_router(approval_router)
 app.include_router(auth_router)
 app.include_router(binance_router)
 app.include_router(market_router)
+app.include_router(engine_router)
 
 
 @app.get("/health", response_model=HealthOut)

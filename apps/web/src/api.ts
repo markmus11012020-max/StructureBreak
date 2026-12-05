@@ -8,6 +8,7 @@ import type {
   BinanceTestResult,
   Candle,
   DataCoverage,
+  EngineEvaluation,
   Health,
   MarketContext,
   Position,
@@ -124,6 +125,15 @@ export async function fetchLiveZones(symbol: string, interval: string): Promise<
 
 export async function fetchMarketContext(symbol: string): Promise<MarketContext> {
   return getJson<MarketContext>(`/api/v1/market/context?symbol=${symbol}`);
+}
+
+export async function fetchEngineEvaluation(
+  symbol: string,
+  timeframe: string,
+): Promise<EngineEvaluation> {
+  return getJson<EngineEvaluation>(
+    `/api/v1/engine/evaluate?symbol=${symbol}&timeframe=${timeframe}`,
+  );
 }
 
 export async function fetchDataCoverage(): Promise<DataCoverage[]> {

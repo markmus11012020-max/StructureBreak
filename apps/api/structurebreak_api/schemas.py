@@ -143,6 +143,19 @@ class MarketContextOut(BaseModel):
     updated_at: datetime
 
 
+class EngineEvaluationOut(BaseModel):
+    symbol: str
+    timeframe: str
+    direction: str | None = None
+    decision: str
+    confidence: float
+    conflict: dict[str, Any] | None = None
+    reasons: list[str] = Field(default_factory=list)
+    facts: dict[str, Any] = Field(default_factory=dict)
+    zones_count: int = 0
+    profile: dict[str, Any] | None = None
+
+
 class DataCoverageOut(BaseModel):
     symbol: str
     timeframe: str

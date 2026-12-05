@@ -12,6 +12,7 @@ import {
   fetchLiveKlines,
   fetchLiveTicker,
   fetchLiveZones,
+  fetchEngineEvaluation,
   fetchMarketContext,
   fetchPositions,
   fetchRisk,
@@ -31,6 +32,7 @@ import type {
   Candle,
   ChatMessage,
   DataCoverage,
+  EngineEvaluation,
   Health,
   MarketContext,
   Position,
@@ -162,6 +164,7 @@ export default function Cockpit({
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [liveTicker, setLiveTicker] = useState<Ticker | null>(null);
   const [marketContext, setMarketContext] = useState<MarketContext | null>(null);
+  const [evaluation, setEvaluation] = useState<EngineEvaluation | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [position, setPosition] = useState<Position | null>(null);
@@ -313,6 +316,28 @@ export default function Cockpit({
       window.clearInterval(timer);
     };
   }, [source, symbol]);
+
+  useEffect(() => {
+    if (source !== "live") {
+      setEvaluation(null);
+      return;
+    }
+    let active = true;
+    const refreshEvaluation = async () => {
+      try {
+        const next = await fetchEngineEvaluation(symbol, timeframe);
+        if (active) setEvaluation(next);
+      } catch {
+        if (active) setEvaluation(null);
+      }
+    };
+    void refreshEvaluation();
+    const timer = window.setInterval(() => void refreshEvaluation(), 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [source, symbol, timeframe]);
 
   useEffect(() => {
     if (source !== "live") return;
@@ -1019,6 +1044,54 @@ export default function Cockpit({
               </>
             ) : (
               <p className="muted">Позиций нет. Демо-позиция появится при наличии данных.</p>
+            )}
+          </section>
+
+          <section className="signal-card">
+            <div className="card-head compact">
+              <div>
+                <span className="eyebrow">DETERMINISTIC SIGNAL · LIVE</span>
+                <h3>Engine decision</h3>
+              </div>
+              <span
+                className={`badge ${
+                  evaluation?.decision === "auto"
+                    ? "live"
+                    : evaluation?.decision === "hitl"
+                      ? "warn"
+                      : "soft"
+                }`}
+              >
+                {evaluation?.decision?.toUpperCase() ?? "—"}
+              </span>
+            </div>
+            {evaluation ? (
+              <>
+                <div className="signal-line">
+                  <strong className={evaluation.direction === "long" ? "positive" : evaluation.direction === "short" ? "negative" : "muted"}>
+                    {evaluation.direction?.toUpperCase() ?? "NO DIRECTION"}
+                  </strong>
+                  <span className="muted">{evaluation.timeframe.toUpperCase()}</span>
+                  <span className="muted">zones {evaluation.zones_count}</span>
+                </div>
+                <div className="signal-confidence">
+                  <div style={{ width: `${Math.round(evaluation.confidence * 100)}%` }} />
+                  <span>{Math.round(evaluation.confidence * 100)}% confidence</span>
+                </div>
+                {evaluation.conflict && (
+                  <div className="signal-conflict">
+                    Конфликт: {evaluation.conflict.htf_timeframe} {evaluation.conflict.htf_trend} /{" "}
+                    {evaluation.conflict.ltf_timeframe} {evaluation.conflict.ltf_trend}
+                  </div>
+                )}
+                <ul className="signal-reasons">
+                  {evaluation.reasons.slice(0, 4).map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="muted">Ожидание данных Binance…</p>
             )}
           </section>
 

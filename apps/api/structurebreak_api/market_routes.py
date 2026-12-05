@@ -62,7 +62,7 @@ async def _binance_get(path: str, params: dict[str, Any], ttl: float = 2.0) -> A
     return data
 
 
-async def _klines(symbol: str, interval: str, limit: int) -> list[Candle]:
+async def fetch_klines(symbol: str, interval: str, limit: int) -> list[Candle]:
     rows = await _binance_get(
         "/fapi/v1/klines",
         {"symbol": symbol.upper(), "interval": interval, "limit": min(limit, 1500)},
@@ -108,7 +108,7 @@ async def klines(
     interval: str = "1h",
     limit: int = 500,
 ) -> list[CandleOut]:
-    candles = await _klines(symbol, interval, limit)
+    candles = await fetch_klines(symbol, interval, limit)
     return [CandleOut.from_candle(candle) for candle in candles]
 
 
@@ -116,7 +116,7 @@ async def klines(
 async def context(symbol: str = "BTCUSDT") -> MarketContextOut:
     timeframes = ["1w", "1d", "4h", "1h", "15m", "5m"]
     candles_by_tf = await asyncio.gather(
-        *[_klines(symbol, timeframe, 200) for timeframe in timeframes]
+        *[fetch_klines(symbol, timeframe, 200) for timeframe in timeframes]
     )
     config = StrategyConfig()
     states: dict[str, TimeframeState] = {}
@@ -165,7 +165,7 @@ async def zones(
     interval: str = "1h",
     limit: int = 500,
 ) -> list[ZoneOut]:
-    candles = await _klines(symbol, interval, limit)
+    candles = await fetch_klines(symbol, interval, limit)
     if not candles:
         return []
     config = StrategyConfig()
