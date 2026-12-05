@@ -5,15 +5,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import update
 
 from .approval_routes import router as approval_router
 from .auth_routes import router as auth_router
 from .binance_routes import router as binance_router
 from .config import get_settings
 from .data_routes import router as data_router
-from .db import init_db
+from .db import get_session_factory, init_db
 from .engine_routes import router as engine_router
 from .market_routes import router as market_router
+from .models import DataJob
 from .paper_routes import router as paper_router
 from .routes import router
 from .schemas import HealthOut
@@ -31,6 +33,22 @@ async def lifespan(app: FastAPI):
     _db_ready = await init_db()
     if not _db_ready:
         logger.warning("running without PostgreSQL; demo endpoints remain available")
+    else:
+        try:
+            async with get_session_factory()() as session:
+                result = await session.execute(
+                    update(DataJob)
+                    .where(DataJob.status.in_(["queued", "running"]))
+                    .values(
+                        status="failed",
+                        error="API restarted during download; start the job again",
+                    )
+                )
+                await session.commit()
+                if getattr(result, "rowcount", 0):
+                    logger.warning("marked %s interrupted data jobs as failed", result.rowcount)
+        except Exception:  # noqa: BLE001 - startup must not fail on job cleanup
+            logger.exception("data job cleanup failed")
     yield
 
 
