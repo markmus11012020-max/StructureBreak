@@ -83,6 +83,17 @@ python -m structurebreak_data.cli download-funding --symbol BTCUSDT --start 2024
 python -m structurebreak_data.cli download-funding --symbol PAXGUSDT --start 2025-06 --end 2026-11 --data-dir data
 ```
 
+### Боты
+
+```bash
+# в .env: TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_IDS, VK_GROUP_TOKEN, VK_GROUP_ID, VK_ALLOWED_IDS
+docker compose --profile bots up --build
+```
+
+Команды: `/status`, `/positions`, `/pnl`, `/approvals`, `/stop`, `/help`.
+Telegram дополнительно поддерживает inline-кнопки подтверждения HITL.
+VK работает через Long Poll API и текстовые команды `/approve <id>`, `/reject <id>`.
+
 ### Baseline backtest
 
 ```bash

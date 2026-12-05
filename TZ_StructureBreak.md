@@ -780,7 +780,7 @@ Web UI (React/Vite)   Telegram        VK
 | Data | Parquet + DuckDB + S3/MinIO | Дешёвое хранение, быстрые бэктесты |
 | Frontend | React + Vite + TypeScript, TanStack, Lightweight Charts | Профессиональный терминал |
 | AI | OpenAI Python SDK → OpenCode inference; tool calling; pgvector | Совместимость, смена провайдера |
-| Bots | aiogram 3, vkbottle | Зрелые библиотеки |
+| Bots | aiogram 3, VK Long Poll (httpx) | Зрелые библиотеки / прямой API |
 | Deploy | Docker Compose, Caddy/Nginx, GitHub Actions, GHCR | Просто и надёжно |
 | Monitoring | Prometheus, Grafana, Loki, Sentry, Uptime Kuma | Стандарт |
 
@@ -859,7 +859,7 @@ structurebreak/
 ### 7.4. Telegram/VK
 
 - Telegram: bot token, webhook, allowlist user IDs, inline keyboards.
-- VK: community token, Callback API, keyboard, allowlist.
+- VK: community token, Long Poll API, текстовые команды/keyboard, allowlist.
 - Общий `NotificationService` и `ApprovalService`.
 - Deep links в web.
 - 2FA для критических действий.

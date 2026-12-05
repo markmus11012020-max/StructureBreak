@@ -62,6 +62,34 @@ services:
     depends_on:
       - api
 
+  telegram-bot:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "structurebreak_notifier.telegram_bot"]
+    env_file:
+      - .env
+    environment:
+      BOT_API_BASE_URL: http://api:8000
+    depends_on:
+      - api
+    profiles: ["bots"]
+    restart: unless-stopped
+
+  vk-bot:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "structurebreak_notifier.vk_bot"]
+    env_file:
+      - .env
+    environment:
+      BOT_API_BASE_URL: http://api:8000
+    depends_on:
+      - api
+    profiles: ["bots"]
+    restart: unless-stopped
+
 volumes:
   pgdata:
   valkeydata:

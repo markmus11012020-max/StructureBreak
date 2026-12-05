@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml README.md ./
 COPY packages ./packages
 COPY apps/api ./apps/api
+COPY services ./services
 
 RUN pip install --upgrade pip && pip install .
 
