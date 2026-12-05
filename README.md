@@ -5,8 +5,16 @@
 ## Документы
 
 - [Техническое задание](TZ_StructureBreak.md) — основная спецификация проекта.
+- [Техническое задание (PDF)](TZ_StructureBreak.pdf) — версия для печати и согласования.
 - [Архитектура](docs/architecture.md) — компоненты и границы сервисов.
 - [Стратегия](docs/strategy.md) — формализация BOS/CHoCH, зон и профиля объёма.
+
+Пересборка PDF:
+
+```bash
+pip install -e ".[docs]"
+python scripts/build_tz_pdf.py
+```
 
 ## Стек
 
