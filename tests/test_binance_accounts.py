@@ -100,6 +100,33 @@ async def test_connect_list_and_disconnect(env, monkeypatch) -> None:
     assert after.json() == []
 
 
+async def test_live_and_testnet_accounts_coexist(env, monkeypatch) -> None:
+    client, _ = env
+    monkeypatch.setattr(binance_routes, "BinanceFuturesClient", FakeBinanceClient)
+    register = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "both@example.com", "password": "secret123"},
+    )
+    assert register.status_code == 200
+
+    for testnet in (True, False):
+        saved = await client.post(
+            "/api/v1/accounts/binance",
+            json={
+                "api_key": f"key-{testnet}-1234",
+                "api_secret": f"secret-{testnet}-5678",
+                "testnet": testnet,
+                "label": "main",
+            },
+        )
+        assert saved.status_code == 200
+
+    listed = await client.get("/api/v1/accounts/binance")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 2
+    assert {item["testnet"] for item in listed.json()} == {True, False}
+
+
 async def test_reject_key_without_trade_permission(env, monkeypatch) -> None:
     client, _ = env
     monkeypatch.setattr(

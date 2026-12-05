@@ -24,12 +24,18 @@ api = BotAPIClient(API_URL, token=API_TOKEN)
 
 
 def allowed(message: Message) -> bool:
-    return bool(message.from_user and (not ALLOWED or message.from_user.id in ALLOWED))
+    return bool(
+        ALLOWED
+        and message.from_user
+        and message.from_user.id in ALLOWED
+    )
 
 
 def allowed_callback(callback: CallbackQuery) -> bool:
     return bool(
-        callback.from_user and (not ALLOWED or callback.from_user.id in ALLOWED)
+        ALLOWED
+        and callback.from_user
+        and callback.from_user.id in ALLOWED
     )
 
 
@@ -77,7 +83,20 @@ async def help_command(message: Message) -> None:
         "/pnl — дневной PnL\n"
         "/approvals — HITL-решения\n"
         "/stop — остановить новые входы\n"
+        "/id — показать ваш Telegram ID\n"
         "/help — эта справка"
+    )
+
+
+@dp.message(Command("id"))
+async def id_command(message: Message) -> None:
+    if message.from_user is None:
+        return
+    status = "разрешён" if allowed(message) else "не в allowlist"
+    await message.answer(
+        f"Ваш Telegram ID: {message.from_user.id}\n"
+        f"Статус доступа: {status}\n"
+        "Добавьте ID в TELEGRAM_ADMIN_ID на сервере."
     )
 
 

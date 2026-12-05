@@ -63,13 +63,19 @@ class VKLongPoll:
 
 
 def allowed(user_id: int) -> bool:
-    return not ALLOWED or user_id in ALLOWED
+    return bool(ALLOWED and user_id in ALLOWED)
 
 
 async def handle_message(message: dict[str, Any]) -> None:
     peer_id = int(message.get("peer_id") or message.get("from_id") or 0)
     user_id = int(message.get("from_id") or 0)
     text = (message.get("text") or "").strip()
+    if text == "/id":
+        await VK_LONG_POLL.send(
+            peer_id,
+            f"Ваш VK ID: {user_id}\nДобавьте его в VK_ADMIN_ID на сервере.",
+        )
+        return
     if not allowed(user_id):
         await VK_LONG_POLL.send(peer_id, "Доступ запрещён.")
         return

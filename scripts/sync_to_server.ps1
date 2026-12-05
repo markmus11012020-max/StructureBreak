@@ -5,7 +5,9 @@
 
 param(
   [string]$Services = "api web",
-  [switch]$Verify
+  [switch]$Verify,
+  [string]$IntegrationEnv = "",
+  [switch]$StartTelegramBot
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,12 +27,24 @@ try {
   Pop-Location
 }
 
-scp -i "$env:USERPROFILE\.ssh\structurebreak_open" $archive deploy@38.180.147.17:/tmp/structurebreak-src.tgz
+$scpArgs = @("-i", "$env:USERPROFILE\.ssh\structurebreak_open", $archive)
+if ($IntegrationEnv) {
+  $scpArgs += $IntegrationEnv
+}
+$scpArgs += "deploy@38.180.147.17:/tmp/"
+scp @scpArgs
 if ($LASTEXITCODE -ne 0) {
   throw "scp failed with exit code $LASTEXITCODE"
 }
 
-$remote = "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && rm -f /tmp/structurebreak-src.tgz && cd /opt/structurebreak && docker compose up -d --build $Services"
+$remote = "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && rm -f /tmp/structurebreak-src.tgz && cd /opt/structurebreak"
+if ($IntegrationEnv) {
+  $remote += " && python3 scripts/apply_integration_env.py"
+}
+$remote += " && docker compose up -d --build $Services"
+if ($StartTelegramBot) {
+  $remote += " && docker compose --profile bots up -d --build telegram-bot"
+}
 if ($Verify) {
   $remote += " && bash scripts/verify_prod.sh && bash scripts/check_env_bots.sh"
 }

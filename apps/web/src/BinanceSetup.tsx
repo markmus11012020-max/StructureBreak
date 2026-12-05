@@ -14,8 +14,7 @@ interface BinanceSetupProps {
 }
 
 export default function BinanceSetup({ open, accounts, onClose, onSaved }: BinanceSetupProps) {
-  const account = accounts[0] ?? null;
-  const [editing, setEditing] = useState(!account);
+  const [editing, setEditing] = useState(accounts.length === 0);
   const [apiKey, setApiKey] = useState("");
   const [apiSecret, setApiSecret] = useState("");
   const [label, setLabel] = useState("main");
@@ -26,12 +25,12 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
 
   useEffect(() => {
     if (!open) return;
-    setEditing(!account);
+    setEditing(accounts.length === 0);
     setError(null);
     setTestResult(null);
     setApiKey("");
     setApiSecret("");
-  }, [open, account]);
+  }, [open, accounts.length]);
 
   if (!open) return null;
 
@@ -69,16 +68,15 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
     }
   };
 
-  const disconnect = async () => {
-    if (!account) return;
-    if (!window.confirm("Отключить Binance-ключ? Торговля и данные аккаунта будут недоступны.")) {
+  const disconnect = async (accountId: string) => {
+    if (!window.confirm("Отключить этот Binance-ключ?")) {
       return;
     }
     setBusy(true);
     try {
-      await disconnectBinanceAccount(account.id);
+      await disconnectBinanceAccount(accountId);
       onSaved();
-      setEditing(true);
+      setEditing(accounts.length === 1);
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : "Не удалось отключить ключ");
     } finally {
@@ -92,31 +90,40 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
         <div className="binance-head">
           <div>
             <span className="eyebrow">BINANCE USDⓈ-M FUTURES</span>
-            <h2>{account && !editing ? "Binance подключён" : "Подключение Binance"}</h2>
+            <h2>{accounts.length > 0 && !editing ? "Binance подключён" : "Подключение Binance"}</h2>
           </div>
           <button className="binance-close" onClick={onClose} aria-label="Закрыть">
             ×
           </button>
         </div>
 
-        {account && !editing ? (
+        {accounts.length > 0 && !editing ? (
           <div className="binance-connected">
-            <div className="binance-status-row">
-              <span className={`badge ${account.testnet ? "warn" : "live"}`}>
-                {account.testnet ? "TESTNET" : "LIVE"}
-              </span>
-              <strong>{account.label}</strong>
-              <span className="muted">{account.masked_api_key}</span>
+            <div className="binance-accounts">
+              {accounts.map((item) => (
+                <div className="binance-status-row" key={item.id}>
+                  <span className={`badge ${item.testnet ? "warn" : "live"}`}>
+                    {item.testnet ? "TESTNET" : "LIVE"}
+                  </span>
+                  <strong>{item.label}</strong>
+                  <span className="muted">{item.masked_api_key}</span>
+                  <button
+                    className="danger-ghost"
+                    onClick={() => void disconnect(item.id)}
+                    disabled={busy}
+                  >
+                    Отключить
+                  </button>
+                </div>
+              ))}
             </div>
             <p className="muted">
-              Ключ хранится в зашифрованном виде. Секрет никогда не возвращается в интерфейс.
+              Ключи хранятся в зашифрованном виде. Live и testnet — отдельные аккаунты и не
+              перезаписывают друг друга.
             </p>
             <div className="binance-actions">
               <button className="primary-button" onClick={() => setEditing(true)}>
-                Заменить ключ
-              </button>
-              <button className="danger-ghost" onClick={() => void disconnect()} disabled={busy}>
-                Отключить
+                Добавить / заменить ключ
               </button>
               <button className="ghost-button" onClick={onClose}>
                 Закрыть
@@ -128,6 +135,11 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
             <p className="binance-subtitle">
               Вставьте API-ключ с правами <strong>только на торговлю фьючерсами</strong>.
               Вывод средств должен быть отключён. Добавьте IP сервера в whitelist Binance.
+              Live и testnet — разные ключи; для testnet создайте ключ на{" "}
+              <a href="https://testnet.binancefuture.com" target="_blank" rel="noreferrer">
+                testnet.binancefuture.com
+              </a>
+              .
             </p>
 
             <div className="binance-form">
@@ -198,9 +210,13 @@ export default function BinanceSetup({ open, accounts, onClose, onSaved }: Binan
               >
                 {busy ? "Проверяю…" : "Сохранить ключ"}
               </button>
-              {!account && (
+              {accounts.length === 0 ? (
                 <button className="ghost-button" onClick={onClose}>
                   Пропустить
+                </button>
+              ) : (
+                <button className="ghost-button" onClick={() => setEditing(false)}>
+                  Назад
                 </button>
               )}
             </div>

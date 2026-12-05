@@ -118,7 +118,10 @@ async def connect_binance(
     existing = await session.scalar(
         select(ExchangeAccount).where(
             ExchangeAccount.tenant_id == user.tenant_id,
+            ExchangeAccount.exchange == "binance_usdm",
             ExchangeAccount.is_active.is_(True),
+            ExchangeAccount.testnet.is_(request.testnet),
+            ExchangeAccount.label == request.label,
         )
     )
     if existing is None:
@@ -182,17 +185,27 @@ async def list_binance(
 
 @router.get("/binance/overview", response_model=BinanceOverviewOut)
 async def binance_overview(
+    account_id: str | None = None,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> BinanceOverviewOut:
-    account = await session.scalar(
-        select(ExchangeAccount)
-        .where(
-            ExchangeAccount.tenant_id == user.tenant_id,
-            ExchangeAccount.is_active.is_(True),
+    if account_id:
+        account = await session.scalar(
+            select(ExchangeAccount).where(
+                ExchangeAccount.id == account_id,
+                ExchangeAccount.tenant_id == user.tenant_id,
+                ExchangeAccount.is_active.is_(True),
+            )
         )
-        .order_by(ExchangeAccount.created_at.desc())
-    )
+    else:
+        account = await session.scalar(
+            select(ExchangeAccount)
+            .where(
+                ExchangeAccount.tenant_id == user.tenant_id,
+                ExchangeAccount.is_active.is_(True),
+            )
+            .order_by(ExchangeAccount.testnet.asc(), ExchangeAccount.created_at.desc())
+        )
     if account is None:
         raise HTTPException(status_code=404, detail="Binance account is not connected")
     try:
