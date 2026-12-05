@@ -13,6 +13,7 @@ from .backtest_service import run_local_backtest
 from .config import get_settings
 from .db import get_session
 from .demo import demo_candles, demo_facts, demo_zones, symbol_list
+from .engine_routes import evaluate_market
 from .models import User
 from .paper_service import kill_switch as paper_kill_switch
 from .paper_service import paper_state
@@ -124,18 +125,56 @@ async def risk(
 @router.post("/ai/chat", response_model=AIChatResponse)
 async def ai_chat(request: AIChatRequest) -> AIChatResponse:
     started = time.perf_counter()
-    facts = demo_facts(request.symbol)
-    facts_text = (
-        f"Факты ядра по {facts['symbol']}: цена {facts['mark_price']}, "
-        f"зон {facts['zones']}, POC {facts['poc']}, VAH {facts['vah']}, VAL {facts['val']}."
+    symbol = request.symbol.upper()
+    try:
+        candidate, market = await evaluate_market(symbol, "1h")
+    except Exception as exc:  # noqa: BLE001 - market data outage must be explicit
+        content = (
+            f"LIVE Binance недоступен ({type(exc).__name__}). "
+            "Не подставляю demo-факты. Детерминированное ядро ответит после восстановления "
+            "рыночных данных."
+        )
+        return AIChatResponse(
+            content=content,
+            provider_configured=settings.llm_configured,
+            model=settings.llm_primary_model,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+        )
+
+    facts = candidate.facts
+    profile = facts.get("profile") or {}
+    conflict_text = "нет"
+    if candidate.conflict is not None:
+        conflict_text = (
+            f"{candidate.conflict.htf_state.timeframe} "
+            f"{candidate.conflict.htf_state.trend.value} vs "
+            f"{candidate.conflict.ltf_state.timeframe} "
+            f"{candidate.conflict.ltf_state.trend.value}"
+        )
+    trend_text = ", ".join(
+        f"{state.timeframe}:{state.trend}" for state in market.states
     )
+    facts_text = (
+        f"LIVE Binance USDⓈ-M facts по {symbol}:\n"
+        f"Цена: {float(facts.get('close', 0)):,.2f}\n"
+        f"Контекст таймфреймов: {trend_text}\n"
+        f"HTF 4h: {facts.get('htf')} · LTF 1h: {facts.get('ltf')}\n"
+        f"Структура: trend={facts.get('trend')} · last_event={facts.get('last_event')}\n"
+        f"Зоны: {facts.get('zones')} · active_zone={facts.get('active_zone')}\n"
+        f"Профиль объёма: POC {float(profile.get('poc', 0)):,.2f} · "
+        f"VAH {float(profile.get('vah', 0)):,.2f} · "
+        f"VAL {float(profile.get('val', 0)):,.2f}\n"
+        f"Решение ядра: {candidate.decision.value} · "
+        f"confidence {candidate.confidence:.2f} · direction {candidate.direction}\n"
+        f"Причины: {'; '.join(candidate.reasons) or 'нет'}\n"
+        f"Конфликт: {conflict_text}\n"
+    )
+
     if not settings.llm_configured:
         content = (
-            "AI-провайдер пока не настроен: заполните LLM_PRIMARY_API_KEY в .env. "
-            "Детерминированное ядро при этом работает. "
-            f"{facts_text} "
-            "После подключения ключа здесь появится интерпретация структуры, "
-            "профиля объёма и конфликтов таймфреймов."
+            "AI-провайдер не настроен: заполните LLM_PRIMARY_API_KEY. "
+            "Ниже — детерминированные факты ядра.\n\n"
+            f"{facts_text}\nВопрос пользователя: {request.message}"
         )
         return AIChatResponse(
             content=content,
@@ -164,7 +203,10 @@ async def ai_chat(request: AIChatRequest) -> AIChatResponse:
         )
         content = response.choices[0].message.content or ""
     except Exception as exc:  # noqa: BLE001 - surface a safe fallback
-        content = f"AI временно недоступен ({type(exc).__name__}). {facts_text}"
+        content = (
+            f"AI временно недоступен ({type(exc).__name__}). "
+            f"Детерминированные факты:\n{facts_text}"
+        )
     finally:
         await client.close()
 
@@ -268,4 +310,14 @@ async def create_backtest(request: BacktestRequest) -> BacktestResponse:
 
 @router.get("/facts/{symbol}")
 async def facts(symbol: str) -> dict:
-    return demo_facts(symbol)
+    try:
+        candidate, _ = await evaluate_market(symbol.upper(), "1h")
+    except Exception:  # noqa: BLE001 - keep a deterministic fallback for integrations
+        return demo_facts(symbol)
+    return {
+        **candidate.facts,
+        "decision": candidate.decision.value,
+        "confidence": candidate.confidence,
+        "direction": candidate.direction,
+        "reasons": candidate.reasons,
+    }

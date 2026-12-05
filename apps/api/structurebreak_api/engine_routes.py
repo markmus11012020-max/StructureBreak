@@ -24,8 +24,7 @@ def _to_state(item) -> TimeframeState:
     )
 
 
-@router.get("/evaluate", response_model=EngineEvaluationOut)
-async def evaluate(symbol: str = "BTCUSDT", timeframe: str = "1h") -> EngineEvaluationOut:
+async def evaluate_market(symbol: str, timeframe: str = "1h"):
     candles = await fetch_klines(symbol, timeframe, 500)
     if not candles:
         raise HTTPException(status_code=502, detail="no live candles")
@@ -40,6 +39,12 @@ async def evaluate(symbol: str = "BTCUSDT", timeframe: str = "1h") -> EngineEval
         htf_state=htf,
         ltf_state=ltf,
     )
+    return candidate, market
+
+
+@router.get("/evaluate", response_model=EngineEvaluationOut)
+async def evaluate(symbol: str = "BTCUSDT", timeframe: str = "1h") -> EngineEvaluationOut:
+    candidate, _ = await evaluate_market(symbol, timeframe)
     conflict = None
     if candidate.conflict is not None:
         conflict = {
