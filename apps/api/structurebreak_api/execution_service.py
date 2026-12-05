@@ -132,6 +132,19 @@ async def set_execution_mode(
             raise ValueError("close paper positions before switching to LIVE")
         if await _live_open_positions(session, live.id):
             raise ValueError("close live positions before re-arming LIVE")
+        pending_result = await session.execute(
+            select(PaperApproval).where(
+                PaperApproval.account_id == paper.id,
+                PaperApproval.status == "pending",
+            )
+        )
+        for approval in pending_result.scalars():
+            approval.status = "rejected"
+            approval.resolved_at = utcnow()
+            approval.payload_json = {
+                **(approval.payload_json or {}),
+                "reject_reason": "live mode enabled; stale approval",
+            }
         settings.mode = "live"
         settings.armed_at = utcnow()
         if max_notional_usdt is not None:
@@ -234,6 +247,34 @@ async def _position_for(
         if abs(float(row.get("positionAmt", 0) or 0)) > 0:
             return row
     return None
+
+
+async def _emergency_close(
+    client: BinanceFuturesClient,
+    symbol: str,
+    side: Side,
+    entry_raw: dict[str, Any],
+    position_side: str | None,
+) -> None:
+    try:
+        await client.cancel_all_orders(symbol)
+        row = await _position_for(client, symbol)
+        qty = (
+            abs(float(row.get("positionAmt", 0) or 0))
+            if row is not None
+            else float(entry_raw.get("executedQty", 0) or 0)
+        )
+        if qty > 0:
+            await client.new_order(
+                symbol=symbol,
+                side=_exit_side(side),
+                type="MARKET",
+                quantity=qty,
+                reduceOnly="true",
+                positionSide=position_side,
+            )
+    except Exception:  # noqa: BLE001 - best-effort orphan protection
+        pass
 
 
 async def _position_side(
@@ -499,6 +540,8 @@ async def execute_live_approval(
     side = Side.LONG if approval.side == "long" else Side.SHORT
     client = BinanceFuturesClient(api_key, api_secret, testnet=False, timeout=20.0)
     entered = False
+    entry_raw: dict[str, Any] = {}
+    position_side: str | None = None
     try:
         existing = await _position_for(client, symbol)
         if existing is not None:
@@ -602,8 +645,12 @@ async def execute_live_approval(
             newClientOrderId=client_order_id,
         )
         entered = True
-        await asyncio.sleep(0.7)
-        row = await _position_for(client, symbol)
+        row = None
+        for _ in range(6):
+            await asyncio.sleep(0.5)
+            row = await _position_for(client, symbol)
+            if row is not None:
+                break
         if row is None:
             raise RuntimeError("position not found after market entry")
         actual_qty = abs(float(row.get("positionAmt", 0) or 0))
@@ -741,19 +788,7 @@ async def execute_live_approval(
         return True, True, "approved"
     except BinanceAPIError as exc:
         if entered:
-            try:
-                await client.cancel_all_orders(symbol)
-                row = await _position_for(client, symbol)
-                if row is not None:
-                    await client.new_order(
-                        symbol=symbol,
-                        side=_exit_side(side),
-                        type="MARKET",
-                        quantity=abs(float(row.get("positionAmt", 0) or 0)),
-                        reduceOnly="true",
-                    )
-            except Exception:  # noqa: BLE001
-                pass
+            await _emergency_close(client, symbol, side, entry_raw, position_side)
         approval.status = "rejected"
         approval.resolved_at = utcnow()
         approval.payload_json = {**payload, "reject_reason": exc.message}
@@ -770,19 +805,7 @@ async def execute_live_approval(
         return True, False, f"Binance rejected: {exc.message}"
     except Exception as exc:  # noqa: BLE001
         if entered:
-            try:
-                await client.cancel_all_orders(symbol)
-                row = await _position_for(client, symbol)
-                if row is not None:
-                    await client.new_order(
-                        symbol=symbol,
-                        side=_exit_side(side),
-                        type="MARKET",
-                        quantity=abs(float(row.get("positionAmt", 0) or 0)),
-                        reduceOnly="true",
-                    )
-            except Exception:  # noqa: BLE001
-                pass
+            await _emergency_close(client, symbol, side, entry_raw, position_side)
         approval.status = "rejected"
         approval.resolved_at = utcnow()
         approval.payload_json = {
