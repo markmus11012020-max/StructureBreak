@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -9,13 +10,23 @@ from fastapi import APIRouter, Depends, HTTPException
 from structurebreak_core import (
     Candle,
     StrategyConfig,
+    TimeframeState,
+    analyze_structure,
+    detect_conflict,
     detect_consolidation_zones,
     zone_volume_profile,
 )
 
 from .auth import get_current_user
 from .config import get_settings
-from .schemas import CandleOut, TickerOut, ZoneOut
+from .schemas import (
+    CandleOut,
+    MarketConflictOut,
+    MarketContextOut,
+    MarketStateOut,
+    TickerOut,
+    ZoneOut,
+)
 
 router = APIRouter(
     prefix="/api/v1/market",
@@ -99,6 +110,53 @@ async def klines(
 ) -> list[CandleOut]:
     candles = await _klines(symbol, interval, limit)
     return [CandleOut.from_candle(candle) for candle in candles]
+
+
+@router.get("/context", response_model=MarketContextOut)
+async def context(symbol: str = "BTCUSDT") -> MarketContextOut:
+    timeframes = ["1w", "1d", "4h", "1h", "15m", "5m"]
+    candles_by_tf = await asyncio.gather(
+        *[_klines(symbol, timeframe, 200) for timeframe in timeframes]
+    )
+    config = StrategyConfig()
+    states: dict[str, TimeframeState] = {}
+    outputs: list[MarketStateOut] = []
+    for timeframe, candles in zip(timeframes, candles_by_tf, strict=True):
+        structure = analyze_structure(candles, config)
+        last_event = structure.last_choch or structure.last_bos
+        state = TimeframeState(
+            timeframe=timeframe,
+            trend=structure.trend,
+            last_event=last_event.type if last_event else None,
+            confidence=0.7 if last_event else 0.3,
+        )
+        states[timeframe] = state
+        outputs.append(
+            MarketStateOut(
+                timeframe=timeframe,
+                trend=state.trend.value,
+                last_event=state.last_event.value if state.last_event else None,
+                confidence=state.confidence,
+            )
+        )
+
+    conflict = detect_conflict(states)
+    conflict_out = None
+    if conflict is not None:
+        conflict_out = MarketConflictOut(
+            conflict_type=conflict.conflict_type,
+            severity=conflict.severity,
+            htf_timeframe=conflict.htf_state.timeframe,
+            htf_trend=conflict.htf_state.trend.value,
+            ltf_timeframe=conflict.ltf_state.timeframe,
+            ltf_trend=conflict.ltf_state.trend.value,
+        )
+    return MarketContextOut(
+        symbol=symbol,
+        states=outputs,
+        conflict=conflict_out,
+        updated_at=datetime.now(UTC),
+    )
 
 
 @router.get("/zones", response_model=list[ZoneOut])

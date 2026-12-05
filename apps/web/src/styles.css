@@ -418,6 +418,38 @@ h3 {
   color: var(--red);
 }
 
+.context-state.muted {
+  color: var(--muted-2);
+}
+
+.context-ok {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 9px;
+  padding: 8px;
+  border: 1px solid rgba(25, 195, 125, 0.28);
+  border-radius: 6px;
+  background: var(--green-soft);
+}
+
+.context-ok strong {
+  display: block;
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.context-ok small {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.conflict-dot.ok {
+  background: var(--green);
+  box-shadow: 0 0 10px var(--green);
+}
+
 .conflict-card {
   display: flex;
   gap: 8px;

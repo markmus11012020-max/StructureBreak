@@ -9,6 +9,7 @@ import type {
   Candle,
   DataCoverage,
   Health,
+  MarketContext,
   Position,
   Risk,
   SymbolInfo,
@@ -106,6 +107,10 @@ export async function fetchLiveKlines(
 
 export async function fetchLiveZones(symbol: string, interval: string): Promise<Zone[]> {
   return getJson<Zone[]>(`/api/v1/market/zones?symbol=${symbol}&interval=${interval}`);
+}
+
+export async function fetchMarketContext(symbol: string): Promise<MarketContext> {
+  return getJson<MarketContext>(`/api/v1/market/context?symbol=${symbol}`);
 }
 
 export async function fetchDataCoverage(): Promise<DataCoverage[]> {

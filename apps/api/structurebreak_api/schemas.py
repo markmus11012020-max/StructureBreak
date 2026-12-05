@@ -120,6 +120,29 @@ class TickerOut(BaseModel):
     timestamp: datetime
 
 
+class MarketStateOut(BaseModel):
+    timeframe: str
+    trend: str
+    last_event: str | None = None
+    confidence: float
+
+
+class MarketConflictOut(BaseModel):
+    conflict_type: str
+    severity: str
+    htf_timeframe: str
+    htf_trend: str
+    ltf_timeframe: str
+    ltf_trend: str
+
+
+class MarketContextOut(BaseModel):
+    symbol: str
+    states: list[MarketStateOut]
+    conflict: MarketConflictOut | None = None
+    updated_at: datetime
+
+
 class DataCoverageOut(BaseModel):
     symbol: str
     timeframe: str

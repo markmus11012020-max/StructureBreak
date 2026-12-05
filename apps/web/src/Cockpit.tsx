@@ -12,6 +12,7 @@ import {
   fetchLiveKlines,
   fetchLiveTicker,
   fetchLiveZones,
+  fetchMarketContext,
   fetchPositions,
   fetchRisk,
   fetchSymbols,
@@ -28,6 +29,7 @@ import type {
   ChatMessage,
   DataCoverage,
   Health,
+  MarketContext,
   Position,
   Risk,
   SymbolInfo,
@@ -155,6 +157,7 @@ export default function Cockpit({
   const [coverage, setCoverage] = useState<DataCoverage[]>([]);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [liveTicker, setLiveTicker] = useState<Ticker | null>(null);
+  const [marketContext, setMarketContext] = useState<MarketContext | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [position, setPosition] = useState<Position | null>(null);
@@ -179,8 +182,8 @@ export default function Cockpit({
       id: uid(),
       role: "assistant",
       content:
-        "Внимание: H4 остаётся бычьим, но M15 сформировал медвежий CHoCH. Это конфликт средней силы — автовход отключён, требуется подтверждение человека.",
-      meta: "conflict detector · medium",
+        "Контекст таймфреймов обновляется по живым свечам Binance. Перед входом проверяю конфликт HTF/LTF, профиль объёма и ликвидность.",
+      meta: "context engine · live",
     },
   ]);
   const [chatInput, setChatInput] = useState("");
@@ -279,6 +282,28 @@ export default function Cockpit({
     const timer = window.setInterval(() => void refreshWatch(), 15000);
     return () => window.clearInterval(timer);
   }, [refreshWatch]);
+
+  useEffect(() => {
+    if (source !== "live") {
+      setMarketContext(null);
+      return;
+    }
+    let active = true;
+    const refreshContext = async () => {
+      try {
+        const context = await fetchMarketContext(symbol);
+        if (active) setMarketContext(context);
+      } catch {
+        if (active) setMarketContext(null);
+      }
+    };
+    void refreshContext();
+    const timer = window.setInterval(() => void refreshContext(), 60000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [source, symbol]);
 
   useEffect(() => {
     if (source !== "live") return;
@@ -583,21 +608,43 @@ export default function Cockpit({
           </div>
 
           <div className="sidebar-section">
-            <span className="eyebrow">CONTEXT MATRIX</span>
+            <span className="eyebrow">CONTEXT MATRIX · LIVE</span>
             <div className="context-list">
-              <ContextRow label="W1" state="BULL" tone="bull" />
-              <ContextRow label="D1" state="BULL" tone="bull" />
-              <ContextRow label="H4" state="BULL" tone="bull" />
-              <ContextRow label="H1" state="BEAR" tone="bear" />
-              <ContextRow label="M15" state="BEAR" tone="bear" />
+              {["1w", "1d", "4h", "1h", "15m"].map((tf) => {
+                const state = marketContext?.states.find((item) => item.timeframe === tf);
+                const trend = state?.trend ?? "undefined";
+                const label = trend === "bull" ? "BULL" : trend === "bear" ? "BEAR" : trend === "range" ? "RANGE" : "—";
+                const tone = trend === "bull" ? "bull" : trend === "bear" ? "bear" : "muted";
+                return (
+                  <ContextRow
+                    key={tf}
+                    label={tf === "1w" ? "W1" : tf === "1d" ? "D1" : tf.toUpperCase()}
+                    state={label}
+                    tone={tone}
+                  />
+                );
+              })}
             </div>
-            <div className="conflict-card">
-              <span className="conflict-dot" />
-              <div>
-                <strong>HTF / LTF conflict</strong>
-                <small>Автовход отключён · HITL</small>
+            {marketContext?.conflict ? (
+              <div className="conflict-card">
+                <span className="conflict-dot" />
+                <div>
+                  <strong>HTF / LTF conflict</strong>
+                  <small>
+                    {marketContext.conflict.htf_timeframe.toUpperCase()} {marketContext.conflict.htf_trend.toUpperCase()} /{" "}
+                    {marketContext.conflict.ltf_timeframe.toUpperCase()} {marketContext.conflict.ltf_trend.toUpperCase()} · HITL
+                  </small>
+                </div>
               </div>
-            </div>
+            ) : marketContext ? (
+              <div className="context-ok">
+                <span className="conflict-dot ok" />
+                <div>
+                  <strong>HTF / LTF aligned</strong>
+                  <small>Конфликта нет · AUTO допустим при подтверждении</small>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <div className="sidebar-section">

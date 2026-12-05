@@ -182,6 +182,29 @@ export interface Ticker {
   timestamp: string;
 }
 
+export interface MarketState {
+  timeframe: string;
+  trend: string;
+  last_event: string | null;
+  confidence: number;
+}
+
+export interface MarketConflict {
+  conflict_type: string;
+  severity: string;
+  htf_timeframe: string;
+  htf_trend: string;
+  ltf_timeframe: string;
+  ltf_trend: string;
+}
+
+export interface MarketContext {
+  symbol: string;
+  states: MarketState[];
+  conflict: MarketConflict | null;
+  updated_at: string;
+}
+
 export interface DataCoverage {
   symbol: string;
   timeframe: string;
