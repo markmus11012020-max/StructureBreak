@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import get_current_user
 from .config import get_settings
 from .db import get_session
-from .execution_service import execute_live_approval
+from .execution_service import execute_live_approval, get_execution_settings
 from .models import Event, NotificationOutbox, User
 from .paper_service import (
     close_position_manual,
@@ -148,6 +148,12 @@ async def reset(
 ) -> PaperStateOut:
     if not request.confirm:
         raise HTTPException(status_code=400, detail="reset requires confirm=true")
+    exec_settings = await get_execution_settings(session, user.tenant_id)
+    if exec_settings.mode == "live":
+        raise HTTPException(
+            status_code=400,
+            detail="switch to PAPER before resetting the paper account",
+        )
     await reset_account(
         session,
         user.tenant_id,

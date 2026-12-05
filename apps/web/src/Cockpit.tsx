@@ -1503,7 +1503,7 @@ export default function Cockpit({
                 <button className="primary-button" onClick={() => void onSavePaperSettings()} disabled={paperBusy}>
                   Сохранить
                 </button>
-                <button className="danger-ghost" onClick={() => void onResetPaper()} disabled={paperBusy}>
+                <button className="danger-ghost" onClick={() => void onResetPaper()} disabled={paperBusy || execution?.mode === "live"}>
                   Сбросить счёт
                 </button>
                 <button

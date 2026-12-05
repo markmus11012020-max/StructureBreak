@@ -211,9 +211,15 @@ async def approve_callback(callback: CallbackQuery) -> None:
         await deny_callback(callback)
         return
     approval_id = (callback.data or "").split(":", 1)[1]
-    await api.approve(approval_id, actor=f"tg:{callback.from_user.id}")
-    await callback.message.answer(f"HITL {approval_id[:8]} подтверждён.")
-    await callback.answer()
+    try:
+        await api.approve(approval_id, actor=f"tg:{callback.from_user.id}")
+        await callback.message.answer(f"HITL {approval_id[:8]} подтверждён.")
+    except Exception as exc:  # noqa: BLE001
+        await callback.message.answer(
+            f"Не удалось исполнить HITL {approval_id[:8]}: {type(exc).__name__}"
+        )
+    finally:
+        await callback.answer()
 
 
 @dp.callback_query(F.data.startswith("reject:"))
@@ -222,9 +228,15 @@ async def reject_callback(callback: CallbackQuery) -> None:
         await deny_callback(callback)
         return
     approval_id = (callback.data or "").split(":", 1)[1]
-    await api.reject(approval_id, actor=f"tg:{callback.from_user.id}")
-    await callback.message.answer(f"HITL {approval_id[:8]} отклонён.")
-    await callback.answer()
+    try:
+        await api.reject(approval_id, actor=f"tg:{callback.from_user.id}")
+        await callback.message.answer(f"HITL {approval_id[:8]} отклонён.")
+    except Exception as exc:  # noqa: BLE001
+        await callback.message.answer(
+            f"Не удалось отклонить HITL {approval_id[:8]}: {type(exc).__name__}"
+        )
+    finally:
+        await callback.answer()
 
 
 @dp.callback_query(F.data == "kill:pause")

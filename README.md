@@ -161,6 +161,17 @@ Paper worker запускается сервисом `paper-worker` и рабо�
 - `STOP TRADING` выключает LIVE и paper-входы; `Flatten all` закрывает и paper, и live-позиции.
 - Binance testnet требует отдельный ключ; текущий live-ключ для testnet не подходит.
 
+Порядок включения LIVE:
+
+1. Остановить paper engine и закрыть открытые paper-позиции.
+2. Settings → Execution Mode → указать max notional (например, 100) → ввести `LIVE` → TOTP, если 2FA включён → «Включить LIVE».
+3. Дождаться live-approval в cockpit или Telegram; approve отправляет реальный ордер.
+4. `STOP TRADING` выключает LIVE, `Flatten all` закрывает позиции.
+
+Учитывайте биржевые минимумы: BTCUSDT MIN_NOTIONAL = 50 USDT, PAXGUSDT = 5 USDT.
+При малом депозите и широком BTC-стопе live-approval по BTC может быть отклонён
+с сообщением «notional below Binance minimum»; PAXG обычно проходит.
+
 Endpoints: `GET /api/v1/execution/state`, `POST /api/v1/execution/mode`,
 `POST /api/v1/execution/close`, а approve/reject — через paper approvals.
 
