@@ -76,3 +76,23 @@ async def test_paper_lifecycle(client: AsyncClient) -> None:
     )
     assert switch.status_code == 200
     assert switch.json()["status"] == "accepted"
+
+
+async def test_data_download_validation(client: AsyncClient) -> None:
+    register = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "data@example.com", "password": "secret123"},
+    )
+    assert register.status_code == 200
+
+    bad_symbol = await client.post(
+        "/api/v1/data/download",
+        json={"symbol": "ETHUSDT", "timeframe": "1h", "start": "2024-01", "end": "2024-03"},
+    )
+    assert bad_symbol.status_code == 400
+
+    bad_range = await client.post(
+        "/api/v1/data/download",
+        json={"symbol": "BTCUSDT", "timeframe": "1h", "start": "2025-01", "end": "2024-01"},
+    )
+    assert bad_range.status_code == 400

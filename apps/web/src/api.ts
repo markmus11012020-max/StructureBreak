@@ -9,6 +9,7 @@ import type {
   BinanceTestResult,
   Candle,
   DataCoverage,
+  DataJob,
   EngineEvaluation,
   Health,
   MarketContext,
@@ -141,6 +142,19 @@ export async function fetchEngineEvaluation(
 
 export async function fetchDataCoverage(): Promise<DataCoverage[]> {
   return getJson<DataCoverage[]>("/api/v1/data/coverage");
+}
+
+export async function fetchDataJobs(): Promise<DataJob[]> {
+  return getJson<DataJob[]>("/api/v1/data/jobs");
+}
+
+export async function downloadData(params: {
+  symbol: string;
+  timeframe: string;
+  start: string;
+  end: string;
+}): Promise<DataJob> {
+  return postJson<DataJob>("/api/v1/data/download", params);
 }
 
 export async function fetchHistoryCandles(

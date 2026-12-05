@@ -5,6 +5,8 @@ import {
   closePaperPosition,
   fetchCandles,
   fetchDataCoverage,
+  fetchDataJobs,
+  downloadData,
   fetchHealth,
   fetchHistoryCandles,
   fetchHistoryZones,
@@ -37,6 +39,7 @@ import type {
   Candle,
   ChatMessage,
   DataCoverage,
+  DataJob,
   EngineEvaluation,
   Health,
   MarketContext,
@@ -172,6 +175,12 @@ export default function Cockpit({
   const [timeframe, setTimeframe] = useState("1h");
   const [source, setSource] = useState<"live" | "history" | "demo">("live");
   const [coverage, setCoverage] = useState<DataCoverage[]>([]);
+  const [dataJobs, setDataJobs] = useState<DataJob[]>([]);
+  const [dataBusy, setDataBusy] = useState(false);
+  const [dataSymbol, setDataSymbol] = useState("BTCUSDT");
+  const [dataTimeframe, setDataTimeframe] = useState("1h");
+  const [dataStart, setDataStart] = useState("2024-01");
+  const [dataEnd, setDataEnd] = useState("2026-11");
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [liveTicker, setLiveTicker] = useState<Ticker | null>(null);
   const [marketContext, setMarketContext] = useState<MarketContext | null>(null);
@@ -395,14 +404,37 @@ export default function Cockpit({
     setWatch(Object.fromEntries(entries));
   }, []);
 
+  const refreshCoverage = useCallback(async () => {
+    try {
+      setCoverage(await fetchDataCoverage());
+    } catch {
+      setCoverage([]);
+    }
+  }, []);
+
+  const refreshDataJobs = useCallback(async () => {
+    try {
+      setDataJobs(await fetchDataJobs());
+    } catch {
+      setDataJobs([]);
+    }
+  }, []);
+
   useEffect(() => {
     void fetchHealth().then(setHealth).catch(() => setHealth(null));
     void fetchSymbols().then(setSymbols).catch(() => setSymbols([]));
-    void fetchDataCoverage().then(setCoverage).catch(() => setCoverage([]));
+    void refreshCoverage();
+    void refreshDataJobs();
     void refreshWatch();
-    const timer = window.setInterval(() => void refreshWatch(), 15000);
-    return () => window.clearInterval(timer);
-  }, [refreshWatch]);
+    const watchTimer = window.setInterval(() => void refreshWatch(), 15000);
+    const coverageTimer = window.setInterval(() => void refreshCoverage(), 30000);
+    const jobsTimer = window.setInterval(() => void refreshDataJobs(), 5000);
+    return () => {
+      window.clearInterval(watchTimer);
+      window.clearInterval(coverageTimer);
+      window.clearInterval(jobsTimer);
+    };
+  }, [refreshCoverage, refreshDataJobs, refreshWatch]);
 
   useEffect(() => {
     if (source !== "live") {
@@ -669,6 +701,25 @@ export default function Cockpit({
       ]);
     } finally {
       setChatBusy(false);
+    }
+  };
+
+  const onDownloadData = async () => {
+    setDataBusy(true);
+    try {
+      const job = await downloadData({
+        symbol: dataSymbol,
+        timeframe: dataTimeframe,
+        start: dataStart,
+        end: dataEnd,
+      });
+      setDataJobs((current) => [job, ...current.filter((item) => item.id !== job.id)]);
+      setToast(`Загрузка ${job.symbol} ${job.timeframe} поставлена в очередь`);
+      void refreshDataJobs();
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "download failed");
+    } finally {
+      setDataBusy(false);
     }
   };
 
@@ -1084,6 +1135,72 @@ export default function Cockpit({
 
           {tab === "data" && (
             <section className="zones-grid">
+              <article className="panel-card">
+                <span className="eyebrow">BINANCE VISION · DOWNLOAD</span>
+                <h3>История klines</h3>
+                <div className="settings-grid">
+                  <label>
+                    Symbol
+                    <select value={dataSymbol} onChange={(event) => setDataSymbol(event.target.value)}>
+                      <option value="BTCUSDT">BTCUSDT</option>
+                      <option value="PAXGUSDT">PAXGUSDT</option>
+                    </select>
+                  </label>
+                  <label>
+                    Timeframe
+                    <select
+                      value={dataTimeframe}
+                      onChange={(event) => setDataTimeframe(event.target.value)}
+                    >
+                      {["15m", "1h", "4h", "1d"].map((tf) => (
+                        <option key={tf} value={tf}>
+                          {tf}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Start (YYYY-MM)
+                    <input value={dataStart} onChange={(event) => setDataStart(event.target.value)} />
+                  </label>
+                  <label>
+                    End (YYYY-MM)
+                    <input value={dataEnd} onChange={(event) => setDataEnd(event.target.value)} />
+                  </label>
+                </div>
+                <div className="button-row">
+                  <button
+                    className="primary-button"
+                    onClick={() => void onDownloadData()}
+                    disabled={dataBusy}
+                  >
+                    Скачать
+                  </button>
+                </div>
+                <p className="muted">
+                  Monthly archives → Parquet. Пропущенные месяцы (до листинга) игнорируются.
+                </p>
+              </article>
+
+              {dataJobs.slice(0, 4).map((job) => (
+                <article className="panel-card" key={job.id}>
+                  <span className="eyebrow">DATA JOB</span>
+                  <h3>
+                    {job.symbol} · {job.timeframe} · {job.start} → {job.end}
+                  </h3>
+                  <div className="risk-row">
+                    <span>Status</span>
+                    <strong className={job.status === "failed" ? "negative" : job.status === "completed" ? "positive" : ""}>
+                      {job.status.toUpperCase()} · {job.progress.toFixed(0)}%
+                    </strong>
+                  </div>
+                  <div className="risk-meter">
+                    <div style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }} />
+                  </div>
+                  {job.error && <div className="error-banner">{job.error}</div>}
+                </article>
+              ))}
+
               {coverage.length === 0 && (
                 <article className="panel-card">
                   <span className="eyebrow">BINANCE VISION</span>

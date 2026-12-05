@@ -265,6 +265,26 @@ class DataCoverageOut(BaseModel):
     end: datetime
 
 
+class DataDownloadRequest(BaseModel):
+    symbol: str = "BTCUSDT"
+    timeframe: str = "1h"
+    start: str = Field(pattern=r"^\d{4}-\d{2}$")
+    end: str = Field(pattern=r"^\d{4}-\d{2}$")
+
+
+class DataJobOut(BaseModel):
+    id: str
+    symbol: str
+    timeframe: str
+    start: str
+    end: str
+    status: str
+    progress: float
+    error: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
 class PositionOut(BaseModel):
     id: str
     symbol: str

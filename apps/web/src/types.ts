@@ -357,6 +357,19 @@ export interface DataCoverage {
   end: string;
 }
 
+export interface DataJob {
+  id: string;
+  symbol: string;
+  timeframe: string;
+  start: string;
+  end: string;
+  status: string;
+  progress: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Approval {
   id: string;
   action: string;
