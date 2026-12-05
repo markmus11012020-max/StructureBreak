@@ -707,7 +707,7 @@ export default function Cockpit({
               </div>
             )}
             <div className="chart-footer">
-              <span>O {candles.length ? priceFmt.format(lastPrice) : "—"}</span>
+              <span>O {candles.length ? priceFmt.format(candles[candles.length - 1].open) : "—"}</span>
               <span>H {candles.length ? priceFmt.format(candles[candles.length - 1].high) : "—"}</span>
               <span>L {candles.length ? priceFmt.format(candles[candles.length - 1].low) : "—"}</span>
               <span>C {candles.length ? priceFmt.format(lastPrice) : "—"}</span>
