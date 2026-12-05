@@ -1473,6 +1473,18 @@ export default function Cockpit({
                   <div><span>Distance</span><strong>{pct(position.distance_to_liq_pct)}</strong></div>
                   <div><span>Qty</span><strong>{position.qty}</strong></div>
                   <div><span>Margin</span><strong>{moneyFmt.format(position.margin)}</strong></div>
+                  <div>
+                    <span>Risk</span>
+                    <strong>
+                      {moneyFmt.format(
+                        Math.abs(position.entry_price - position.stop_price) * position.qty,
+                      )}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>Notional</span>
+                    <strong>{moneyFmt.format(position.entry_price * position.qty)}</strong>
+                  </div>
                 </div>
                 <div className="liq-bar">
                   <div className="liq-bar-fill" style={{ width: `${Math.max(12, 100 - position.distance_to_liq_pct * 4)}%` }} />
