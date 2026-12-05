@@ -2,6 +2,10 @@
     email {$ACME_EMAIL:admin@aillix.tech}
 }
 
+www.{$DOMAIN:aillix.tech} {
+    redir https://{$DOMAIN:aillix.tech}{uri} permanent
+}
+
 {$DOMAIN:aillix.tech} {
     encode zstd gzip
 

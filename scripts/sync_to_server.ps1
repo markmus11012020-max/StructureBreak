@@ -1,0 +1,31 @@
+# Sync the working tree to the production server and rebuild changed services.
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File scripts/sync_to_server.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts/sync_to_server.ps1 -Services "api web"
+
+param(
+  [string]$Services = "api web"
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$archive = Join-Path $env:TEMP "structurebreak-src.tgz"
+
+Push-Location $root
+try {
+  tar -czf $archive `
+    --exclude=.git --exclude=node_modules --exclude=dist --exclude=data `
+    --exclude=.env --exclude=1.txt --exclude=structurebreak.egg-info `
+    --exclude=.pytest_cache --exclude=.ruff_cache --exclude=*.mp4 `
+    TZ_StructureBreak.md TZ_StructureBreak.pdf README.md pyproject.toml alembic.ini `
+    .env.example .dockerignore .gitignore .gitattributes .editorconfig docker-compose.yml `
+    .github apps packages services infra docs scripts tests
+} finally {
+  Pop-Location
+}
+
+scp -i "$env:USERPROFILE\.ssh\structurebreak_open" $archive deploy@38.180.147.17:/tmp/structurebreak-src.tgz
+
+ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && rm -f /tmp/structurebreak-src.tgz && cd /opt/structurebreak && docker compose up -d --build $Services"
+
+Write-Host "sync complete"

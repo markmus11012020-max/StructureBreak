@@ -26,6 +26,24 @@ python scripts/build_tz_pdf.py
 - aiogram 3, vkbottle
 - OpenCode inference (`deepseek-v4.1-flash`)
 
+## Production
+
+- Web: https://aillix.tech
+- API health: https://aillix.tech/health
+- Сервер: Tokyo, Ubuntu 22.04.5 LTS
+- Деплой: Docker Compose + Caddy (Let's Encrypt)
+- SSH: `ssh structurebreak` (ключ `~/.ssh/structurebreak_open`)
+
+Runbook: [docs/runbooks/deploy.md](docs/runbooks/deploy.md), [docs/runbooks/server-access.md](docs/runbooks/server-access.md).
+
+### Первый вход
+
+1. Откройте https://aillix.tech.
+2. Нажмите **«Первый запуск? Создать аккаунт»**.
+3. Создайте owner-аккаунт и подключите Binance API (лучше testnet) или пропустите шаг.
+4. После создания первого аккаунта публичная регистрация закрыта.
+5. SSH: `ssh structurebreak` (deploy) или `ssh structurebreak-root` (root, key-only).
+
 ## Быстрый старт (Docker)
 
 ```bash
