@@ -1,5 +1,7 @@
 import type {
   AIChatResponse,
+  Approval,
+  BacktestResult,
   Candle,
   Health,
   Position,
@@ -56,6 +58,59 @@ export async function sendChat(
     throw new Error(`${response.status} ${response.statusText}`);
   }
   return (await response.json()) as AIChatResponse;
+}
+
+export async function runBacktest(params: {
+  symbol: string;
+  timeframe: string;
+  start?: string;
+  end?: string;
+  initial_equity?: number;
+  risk_pct?: number;
+  leverage?: number;
+}): Promise<BacktestResult> {
+  const response = await fetch(`${API_BASE}/api/v1/backtests`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!response.ok) {
+    throw new Error(`${response.status} ${response.statusText}`);
+  }
+  return (await response.json()) as BacktestResult;
+}
+
+export async function fetchApprovals(): Promise<Approval[]> {
+  return getJson<Approval[]>("/api/v1/approvals");
+}
+
+export async function createApproval(payload: {
+  action: string;
+  reason: string;
+  payload?: Record<string, unknown>;
+  requested_by?: string;
+  ttl_seconds?: number;
+}): Promise<Approval> {
+  const response = await fetch(`${API_BASE}/api/v1/approvals`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return (await response.json()) as Approval;
+}
+
+export async function decideApproval(
+  id: string,
+  decision: "approve" | "reject",
+): Promise<Approval> {
+  const response = await fetch(`${API_BASE}/api/v1/approvals/${id}/${decision}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ actor: "owner" }),
+  });
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return (await response.json()) as Approval;
 }
 
 export async function killSwitch(

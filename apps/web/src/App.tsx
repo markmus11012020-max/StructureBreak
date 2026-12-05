@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Chart from "./Chart";
 import {
+  createApproval,
+  decideApproval,
+  fetchApprovals,
   fetchCandles,
   fetchHealth,
   fetchPositions,
@@ -8,9 +11,12 @@ import {
   fetchSymbols,
   fetchZones,
   killSwitch,
+  runBacktest,
   sendChat,
 } from "./api";
 import type {
+  Approval,
+  BacktestResult,
   Candle,
   ChatMessage,
   Health,
@@ -154,6 +160,10 @@ export default function App() {
   ]);
   const [chatInput, setChatInput] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
+  const [backtest, setBacktest] = useState<BacktestResult | null>(null);
+  const [backtestBusy, setBacktestBusy] = useState(false);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [approvalBusy, setApprovalBusy] = useState(false);
 
   const load = useCallback(async (sym: string) => {
     const started = performance.now();
@@ -196,6 +206,18 @@ export default function App() {
     )
       .then((entries) => setWatch(Object.fromEntries(entries)))
       .catch(() => setWatch({}));
+  }, []);
+
+  const refreshApprovals = async () => {
+    try {
+      setApprovals(await fetchApprovals());
+    } catch {
+      setApprovals([]);
+    }
+  };
+
+  useEffect(() => {
+    void refreshApprovals();
   }, []);
 
   useEffect(() => {
@@ -247,6 +269,38 @@ export default function App() {
     }
   };
 
+  const createDemoApproval = async () => {
+    setApprovalBusy(true);
+    try {
+      await createApproval({
+        action: "approve_entry",
+        reason: "H4 BULL / M15 BEAR — конфликт таймфреймов, требуется подтверждение",
+        payload: { symbol, side: "long", strategy: "BOS/CHoCH", confidence: 0.66 },
+        requested_by: "ai",
+        ttl_seconds: 300,
+      });
+      await refreshApprovals();
+      setToast("HITL-запрос создан");
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "approval failed");
+    } finally {
+      setApprovalBusy(false);
+    }
+  };
+
+  const onDecideApproval = async (id: string, decision: "approve" | "reject") => {
+    setApprovalBusy(true);
+    try {
+      await decideApproval(id, decision);
+      await refreshApprovals();
+      setToast(decision === "approve" ? "Подтверждено" : "Отклонено");
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "approval failed");
+    } finally {
+      setApprovalBusy(false);
+    }
+  };
+
   const onKillSwitch = async () => {
     if (!window.confirm("Остановить новые входы? Открытые позиции останутся под управлением.")) {
       return;
@@ -259,17 +313,28 @@ export default function App() {
     }
   };
 
-  const runBacktest = async () => {
+  const onRunBacktest = async () => {
+    setBacktestBusy(true);
     try {
-      const response = await fetch("/api/v1/backtests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ symbol, timeframe, config: {} }),
+      const result = await runBacktest({
+        symbol,
+        timeframe,
+        start: "2024-01-01",
+        end: "2024-03-31",
+        initial_equity: risk?.equity ?? 10_000,
+        risk_pct: risk?.risk_per_trade_pct ?? 2,
+        leverage: risk?.leverage_default ?? 10,
       });
-      const payload = (await response.json()) as { id: string; status: string };
-      setToast(`Backtest ${payload.status}: ${payload.id.slice(0, 8)}`);
+      setBacktest(result);
+      setToast(
+        result.status === "completed"
+          ? `Backtest готов: ${result.metrics?.trades_count ?? 0} сделок`
+          : result.message,
+      );
     } catch (exc) {
       setToast(exc instanceof Error ? exc.message : "backtest request failed");
+    } finally {
+      setBacktestBusy(false);
     }
   };
 
@@ -459,24 +524,73 @@ export default function App() {
             <section className="panel-card">
               <div className="card-head">
                 <div>
-                  <span className="eyebrow">BACKTEST LAB</span>
-                  <h3>Проверка стратегии на истории</h3>
+                  <span className="eyebrow">BACKTEST LAB · BASELINE</span>
+                  <h3>Структурный бэктест на локальной истории</h3>
                 </div>
-                <span className="badge soft">worker: next increment</span>
+                <span className={`badge ${backtest?.status === "completed" ? "live" : "soft"}`}>
+                  {backtest?.status ?? "ready"}
+                </span>
               </div>
               <div className="form-grid">
                 <label>Symbol<input value={symbol} readOnly /></label>
                 <label>Timeframe<input value={timeframe} readOnly /></label>
-                <label>Risk / trade<input value="2.0%" readOnly /></label>
-                <label>Leverage<input value="10x" readOnly /></label>
+                <label>Range<input value="2024-01-01 → 2024-03-31" readOnly /></label>
+                <label>Risk / trade<input value={`${risk?.risk_per_trade_pct ?? 2}%`} readOnly /></label>
               </div>
-              <p className="muted">
-                Событийный бэктест с fees, funding, slippage и multi-week holds будет подключён к
-                Taskiq worker. Сейчас доступен только постановочный запрос.
-              </p>
-              <button className="primary-button" onClick={() => void runBacktest()}>
-                Поставить в очередь
-              </button>
+              <div className="backtest-actions">
+                <button className="primary-button" onClick={() => void onRunBacktest()} disabled={backtestBusy}>
+                  {backtestBusy ? "Считаю…" : "Запустить baseline"}
+                </button>
+                <span className="muted">
+                  BOS/CHoCH + structural stop + RR 1:2/1:3 + fees/slippage. POI/MTF — следующий слой.
+                </span>
+              </div>
+              {backtest?.metrics && (
+                <>
+                  <div className="metrics-grid">
+                    <div><span>Net PnL</span><strong className={backtest.metrics.net_pnl >= 0 ? "positive" : "negative"}>{moneyFmt.format(backtest.metrics.net_pnl)}</strong></div>
+                    <div><span>ROI</span><strong className={backtest.metrics.roi_pct >= 0 ? "positive" : "negative"}>{pct(backtest.metrics.roi_pct)}</strong></div>
+                    <div><span>Max DD</span><strong className="warning">{backtest.metrics.max_drawdown_pct.toFixed(2)}%</strong></div>
+                    <div><span>Win rate</span><strong>{backtest.metrics.win_rate.toFixed(1)}%</strong></div>
+                    <div><span>Profit factor</span><strong>{backtest.metrics.profit_factor.toFixed(2)}</strong></div>
+                    <div><span>Avg R</span><strong>{backtest.metrics.avg_r.toFixed(2)}</strong></div>
+                    <div><span>Trades</span><strong>{backtest.metrics.trades_count}</strong></div>
+                    <div><span>Final equity</span><strong>{moneyFmt.format(backtest.metrics.final_equity)}</strong></div>
+                    <div><span>Risk halt</span><strong className={backtest.metrics.halted ? "warning" : "positive"}>{backtest.metrics.halted ? "HALTED" : "OK"}</strong></div>
+                  </div>
+                  {backtest.metrics.halted && (
+                    <div className="error-banner">Risk halt: {backtest.metrics.halt_reason}</div>
+                  )}
+                  <div className="trades-table-wrap">
+                    <table className="trades-table">
+                      <thead>
+                        <tr>
+                          <th>Side</th>
+                          <th>Entry</th>
+                          <th>Exit</th>
+                          <th>PnL</th>
+                          <th>R</th>
+                          <th>Reason</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {backtest.trades.slice(0, 12).map((trade, index) => (
+                          <tr key={`${trade.entry_time}-${index}`}>
+                            <td className={trade.side === "long" ? "positive" : "negative"}>{trade.side}</td>
+                            <td>{priceFmt.format(trade.entry_price)}</td>
+                            <td>{priceFmt.format(trade.exit_price)}</td>
+                            <td className={trade.pnl >= 0 ? "positive" : "negative"}>{moneyFmt.format(trade.pnl)}</td>
+                            <td>{trade.r_multiple.toFixed(2)}</td>
+                            <td className="muted">{trade.exit_reason}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="muted backtest-note">{backtest.message}</p>
+                </>
+              )}
+              {backtest && !backtest.metrics && <p className="muted">{backtest.message}</p>}
             </section>
           )}
 
@@ -634,6 +748,51 @@ export default function App() {
                 Send
               </button>
             </div>
+          </section>
+
+          <section className="approval-card">
+            <div className="card-head compact">
+              <div>
+                <span className="eyebrow">HITL · APPROVALS</span>
+                <h3>Решения человека</h3>
+              </div>
+              <span className={`badge ${approvals.length ? "warn" : "soft"}`}>{approvals.length}</span>
+            </div>
+            {approvals.length === 0 && (
+              <p className="muted approval-empty">Нет ожидающих решений. Создайте демо-запрос.</p>
+            )}
+            {approvals.slice(0, 3).map((approval) => (
+              <div className="approval-item" key={approval.id}>
+                <div className="approval-head">
+                  <strong>{approval.action.replaceAll("_", " ").toUpperCase()}</strong>
+                  <span className="badge soft">{approval.status}</span>
+                </div>
+                <p>{approval.reason}</p>
+                <div className="approval-meta">
+                  {String(approval.payload.symbol ?? "")} · {String(approval.payload.side ?? "")} ·
+                  by {approval.requested_by}
+                </div>
+                <div className="approval-actions">
+                  <button
+                    className="primary-button"
+                    onClick={() => void onDecideApproval(approval.id, "approve")}
+                    disabled={approvalBusy}
+                  >
+                    Подтвердить
+                  </button>
+                  <button
+                    className="danger-ghost"
+                    onClick={() => void onDecideApproval(approval.id, "reject")}
+                    disabled={approvalBusy}
+                  >
+                    Отклонить
+                  </button>
+                </div>
+              </div>
+            ))}
+            <button className="ghost-button approval-demo" onClick={() => void createDemoApproval()} disabled={approvalBusy}>
+              Создать HITL demo
+            </button>
           </section>
 
           <section className="event-card">

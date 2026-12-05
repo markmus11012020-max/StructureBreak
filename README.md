@@ -62,9 +62,36 @@ infra                    Docker, мониторинг
 tests                    unit/integration
 ```
 
+## Что уже работает
+
+- Загрузка исторических klines Binance Vision (BTCUSDT, PAXGUSDT) в Parquet.
+- Расчёт зон проторговки и профиля объёма (POC/VAH/VAL/HVN/LVN) по 1m–1h данным.
+- Детерминированное ядро: свинги, BOS/CHoCH, sweep, конфликт HTF/LTF, confidence, AUTO/HITL/NO_TRADE.
+- Baseline-бэктест: structural stop, RR 1:2/1:3, fees, slippage, partial TP, risk halt по drawdown.
+- FastAPI: demo/real candles, zones, positions, risk, backtests, AI chat, kill switch, HITL approvals.
+- React/Vite cockpit: график, зоны, профиль объёма, P&L/ликвидация, risk dashboard, AI-панель, approvals.
+- Binance execution connector (REST, testnet/prod, trade-only).
+- Notification fan-out VK + Telegram.
+
+### Данные
+
+```bash
+python -m structurebreak_data.cli download --symbol BTCUSDT --timeframe 1h --start 2024-01 --end 2024-03 --data-dir data
+python -m structurebreak_data.cli download --symbol PAXGUSDT --timeframe 1h --start 2025-06 --end 2026-11 --data-dir data
+python -m structurebreak_data.cli inspect --symbol BTCUSDT --timeframe 1h --data-dir data
+```
+
+### Baseline backtest
+
+```bash
+python -m structurebreak_backtest.cli --symbol BTCUSDT --timeframe 1h --data-dir data --start 2024-01-01 --end 2024-03-31
+```
+
+Это baseline по структурным событиям, а не полная POI/MTF-стратегия. Результаты не являются гарантией доходности.
+
 ## Статус
 
-Проект находится в активной разработке. Первый вертикальный срез: данные Binance → зоны проторговки → профиль объёма → API → график.
+Проект находится в активной разработке. Следующие шаги: POI/MTF-вход, funding в бэктесте, Taskiq-воркеры, auth/мультитенантность, Telegram/VK-боты, live-testnet, деплой в Токио.
 
 ## Дисклеймер
 

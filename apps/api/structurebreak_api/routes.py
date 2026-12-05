@@ -7,13 +7,16 @@ from fastapi import APIRouter
 from openai import AsyncOpenAI
 from structurebreak_core import StrategyConfig
 
+from .backtest_service import run_local_backtest
 from .config import get_settings
 from .demo import demo_candles, demo_facts, demo_position, demo_zones, symbol_list
 from .schemas import (
     AIChatRequest,
     AIChatResponse,
+    BacktestMetricsOut,
     BacktestRequest,
     BacktestResponse,
+    BacktestTradeOut,
     CandleOut,
     KillSwitchRequest,
     KillSwitchResponse,
@@ -155,13 +158,68 @@ async def kill_switch(request: KillSwitchRequest) -> KillSwitchResponse:
 @router.post("/backtests", response_model=BacktestResponse)
 async def create_backtest(request: BacktestRequest) -> BacktestResponse:
     run_id = str(uuid.uuid4())
+    result = run_local_backtest(
+        settings.data_dir,
+        request.symbol,
+        request.timeframe,
+        start=request.start,
+        end=request.end,
+        initial_equity=request.initial_equity,
+        risk_pct=request.risk_pct,
+        leverage=request.leverage,
+    )
+    if result is None:
+        return BacktestResponse(
+            id=run_id,
+            status="no_data",
+            message=(
+                f"Нет локальных данных для {request.symbol} {request.timeframe}. "
+                "Скачайте историю: python -m structurebreak_data.cli download."
+            ),
+        )
+    metrics = BacktestMetricsOut(
+        initial_equity=result.initial_equity,
+        final_equity=result.final_equity,
+        net_pnl=result.net_pnl,
+        roi_pct=result.roi_pct,
+        max_drawdown_pct=result.max_drawdown_pct,
+        win_rate=result.win_rate,
+        profit_factor=result.profit_factor,
+        expectancy=result.expectancy,
+        avg_r=result.avg_r,
+        trades_count=len(result.trades),
+        halted=result.halted,
+        halt_reason=result.halt_reason,
+    )
+    trades = [
+        BacktestTradeOut(
+            symbol=trade.symbol,
+            side=trade.side.value,
+            entry_time=trade.entry_time,
+            exit_time=trade.exit_time,
+            entry_price=trade.entry_price,
+            exit_price=trade.exit_price,
+            qty=trade.qty,
+            pnl=trade.pnl,
+            pnl_pct=trade.pnl_pct,
+            r_multiple=trade.r_multiple,
+            exit_reason=trade.exit_reason,
+            fees=trade.fees,
+            mae_r=trade.mae_r,
+            mfe_r=trade.mfe_r,
+        )
+        for trade in result.trades[:50]
+    ]
     return BacktestResponse(
         id=run_id,
-        status="queued",
+        status="completed",
         message=(
-            f"Backtest {request.symbol} {request.timeframe} queued. "
-            "The worker will be connected in the next increment."
+            f"Baseline structure backtest: {len(result.trades)} trades. "
+            "Not a full POI/MTF implementation yet."
         ),
+        metrics=metrics,
+        equity_curve=result.equity_curve,
+        trades=trades,
     )
 
 

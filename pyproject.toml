@@ -52,6 +52,8 @@ where = [
   "services/execution",
   "services/ai",
   "services/notifier",
+  "services/backtest",
+  "services/hitl",
 ]
 
 [tool.pytest.ini_options]
@@ -63,6 +65,8 @@ pythonpath = [
   "services/execution",
   "services/ai",
   "services/notifier",
+  "services/backtest",
+  "services/hitl",
 ]
 testpaths = ["tests"]
 asyncio_mode = "auto"

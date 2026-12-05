@@ -308,6 +308,12 @@ h3 {
   background: var(--green-soft);
 }
 
+.badge.warn {
+  color: var(--amber);
+  border-color: rgba(245, 184, 61, 0.4);
+  background: var(--amber-soft);
+}
+
 /* ── Sidebar ─────────────────────────────────────────────────────────────── */
 
 .watch-row {
@@ -775,6 +781,81 @@ h3 {
   font-size: 8px;
 }
 
+.backtest-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  font-size: 9px;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--border);
+}
+
+.metrics-grid div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  background: var(--bg-elevated);
+}
+
+.metrics-grid span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.metrics-grid strong {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.trades-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.trades-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.trades-table th {
+  padding: 6px 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 500;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.trades-table td {
+  padding: 6px 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.backtest-note {
+  margin: 8px 0 0;
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1.5;
+}
+
 .empty-card {
   grid-column: 1 / -1;
   padding: 18px;
@@ -1050,6 +1131,65 @@ h3 {
 
 .chat-input-row input:focus {
   outline: 1px solid rgba(53, 194, 232, 0.5);
+}
+
+.approval-card {
+  padding: 10px;
+  border: 1px solid rgba(245, 184, 61, 0.25);
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(30, 25, 14, 0.55), rgba(11, 17, 25, 0.96));
+}
+
+.approval-empty {
+  padding: 8px 0;
+  font-size: 9px;
+}
+
+.approval-item {
+  margin-top: 7px;
+  padding: 8px;
+  border: 1px solid rgba(245, 184, 61, 0.2);
+  border-radius: 6px;
+  background: rgba(245, 184, 61, 0.04);
+}
+
+.approval-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.approval-head strong {
+  color: var(--amber);
+  letter-spacing: 0.05em;
+}
+
+.approval-item p {
+  margin: 5px 0;
+  color: #c9d7ec;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.approval-meta {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.approval-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.approval-demo {
+  width: 100%;
+  margin-top: 8px;
 }
 
 .event-row {

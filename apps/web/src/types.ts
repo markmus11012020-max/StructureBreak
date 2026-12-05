@@ -98,3 +98,57 @@ export interface ChatMessage {
   content: string;
   meta?: string;
 }
+
+export interface BacktestMetrics {
+  initial_equity: number;
+  final_equity: number;
+  net_pnl: number;
+  roi_pct: number;
+  max_drawdown_pct: number;
+  win_rate: number;
+  profit_factor: number;
+  expectancy: number;
+  avg_r: number;
+  trades_count: number;
+  halted: boolean;
+  halt_reason: string;
+}
+
+export interface BacktestTrade {
+  symbol: string;
+  side: string;
+  entry_time: string;
+  exit_time: string;
+  entry_price: number;
+  exit_price: number;
+  qty: number;
+  pnl: number;
+  pnl_pct: number;
+  r_multiple: number;
+  exit_reason: string;
+  fees: number;
+  mae_r: number;
+  mfe_r: number;
+}
+
+export interface BacktestResult {
+  id: string;
+  status: string;
+  message: string;
+  metrics: BacktestMetrics | null;
+  equity_curve: { time: string; equity: number }[];
+  trades: BacktestTrade[];
+}
+
+export interface Approval {
+  id: string;
+  action: string;
+  reason: string;
+  payload: Record<string, unknown>;
+  status: string;
+  requested_by: string;
+  created_at: string;
+  expires_at: string | null;
+  approved_by: string | null;
+  result: Record<string, unknown>;
+}

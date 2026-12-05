@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .approval_routes import router as approval_router
 from .config import get_settings
+from .data_routes import router as data_router
 from .db import init_db
 from .routes import router
 from .schemas import HealthOut
@@ -43,6 +45,8 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(data_router)
+app.include_router(approval_router)
 
 
 @app.get("/health", response_model=HealthOut)

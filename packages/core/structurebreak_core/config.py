@@ -13,7 +13,7 @@ class VolumeProfileConfig(BaseModel):
         description="0 = uniform volume across high-low, 1 = all volume at close bin",
     )
     min_zone_bars: int = Field(default=20, ge=5, le=500)
-    max_zone_range_atr: float = Field(default=1.5, ge=0.3, le=5.0)
+    max_zone_range_atr: float = Field(default=2.5, ge=0.3, le=8.0)
 
 
 class RiskConfig(BaseModel):

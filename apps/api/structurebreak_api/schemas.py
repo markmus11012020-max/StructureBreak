@@ -109,6 +109,15 @@ class SymbolOut(BaseModel):
     kind: str = "usdm_perpetual"
 
 
+class DataCoverageOut(BaseModel):
+    symbol: str
+    timeframe: str
+    files: int
+    rows: int
+    start: datetime
+    end: datetime
+
+
 class PositionOut(BaseModel):
     id: str
     symbol: str
@@ -165,15 +174,93 @@ class KillSwitchResponse(BaseModel):
     message: str
 
 
+class ApprovalCreateRequest(BaseModel):
+    action: str
+    reason: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    requested_by: str = "ai"
+    ttl_seconds: int | None = None
+
+
+class ApprovalDecisionRequest(BaseModel):
+    actor: str = "owner"
+
+
+class ApprovalOut(BaseModel):
+    id: str
+    action: str
+    reason: str
+    payload: dict[str, Any]
+    status: str
+    requested_by: str
+    created_at: datetime
+    expires_at: datetime | None
+    approved_by: str | None
+    result: dict[str, Any]
+
+    @classmethod
+    def from_request(cls, request: Any) -> ApprovalOut:
+        return cls(
+            id=request.id,
+            action=request.action.value,
+            reason=request.reason,
+            payload=request.payload,
+            status=request.status.value,
+            requested_by=request.requested_by,
+            created_at=request.created_at,
+            expires_at=request.expires_at,
+            approved_by=request.approved_by,
+            result=request.result,
+        )
+
+
 class BacktestRequest(BaseModel):
     symbol: str = "BTCUSDT"
     timeframe: str = "1h"
     start: str | None = None
     end: str | None = None
+    initial_equity: float = 10_000.0
+    risk_pct: float = 2.0
+    leverage: int = 10
     config: dict[str, Any] = Field(default_factory=dict)
+
+
+class BacktestTradeOut(BaseModel):
+    symbol: str
+    side: str
+    entry_time: datetime
+    exit_time: datetime
+    entry_price: float
+    exit_price: float
+    qty: float
+    pnl: float
+    pnl_pct: float
+    r_multiple: float
+    exit_reason: str
+    fees: float
+    mae_r: float
+    mfe_r: float
+
+
+class BacktestMetricsOut(BaseModel):
+    initial_equity: float
+    final_equity: float
+    net_pnl: float
+    roi_pct: float
+    max_drawdown_pct: float
+    win_rate: float
+    profit_factor: float
+    expectancy: float
+    avg_r: float
+    trades_count: int
+    halted: bool = False
+    halt_reason: str = ""
 
 
 class BacktestResponse(BaseModel):
     id: str
     status: str
     message: str
+    metrics: BacktestMetricsOut | None = None
+    equity_curve: list[dict[str, Any]] = Field(default_factory=list)
+    trades: list[BacktestTradeOut] = Field(default_factory=list)
