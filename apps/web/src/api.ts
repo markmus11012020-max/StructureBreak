@@ -3,6 +3,7 @@ import type {
   Approval,
   BacktestResult,
   Candle,
+  DataCoverage,
   Health,
   Position,
   Risk,
@@ -34,6 +35,24 @@ export async function fetchCandles(symbol: string, limit = 420): Promise<Candle[
 
 export async function fetchZones(symbol: string, timeframe = "1h"): Promise<Zone[]> {
   return getJson<Zone[]>(`/api/v1/demo/zones?symbol=${symbol}&timeframe=${timeframe}`);
+}
+
+export async function fetchDataCoverage(): Promise<DataCoverage[]> {
+  return getJson<DataCoverage[]>("/api/v1/data/coverage");
+}
+
+export async function fetchHistoryCandles(
+  symbol: string,
+  timeframe = "1h",
+  limit = 420,
+): Promise<Candle[]> {
+  return getJson<Candle[]>(
+    `/api/v1/data/candles?symbol=${symbol}&timeframe=${timeframe}&limit=${limit}`,
+  );
+}
+
+export async function fetchHistoryZones(symbol: string, timeframe = "1h"): Promise<Zone[]> {
+  return getJson<Zone[]>(`/api/v1/data/zones?symbol=${symbol}&timeframe=${timeframe}`);
 }
 
 export async function fetchPositions(symbol: string): Promise<Position[]> {

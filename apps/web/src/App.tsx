@@ -5,7 +5,10 @@ import {
   decideApproval,
   fetchApprovals,
   fetchCandles,
+  fetchDataCoverage,
   fetchHealth,
+  fetchHistoryCandles,
+  fetchHistoryZones,
   fetchPositions,
   fetchRisk,
   fetchSymbols,
@@ -19,6 +22,7 @@ import type {
   BacktestResult,
   Candle,
   ChatMessage,
+  DataCoverage,
   Health,
   Position,
   Risk,
@@ -130,6 +134,9 @@ function ContextRow({ label, state, tone }: { label: string; state: string; tone
 export default function App() {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("1h");
+  const [source, setSource] = useState<"demo" | "history">("demo");
+  const [coverage, setCoverage] = useState<DataCoverage[]>([]);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [position, setPosition] = useState<Position | null>(null);
@@ -169,10 +176,32 @@ export default function App() {
     const started = performance.now();
     setLoading(true);
     setError(null);
+    setSourceError(null);
     try {
-      const [nextCandles, nextZones, nextPositions, nextRisk] = await Promise.all([
-        fetchCandles(sym),
-        fetchZones(sym, timeframe),
+      let nextCandles: Candle[];
+      let nextZones: Zone[];
+      if (source === "history") {
+        try {
+          [nextCandles, nextZones] = await Promise.all([
+            fetchHistoryCandles(sym, timeframe),
+            fetchHistoryZones(sym, timeframe),
+          ]);
+        } catch (historyError) {
+          setSourceError(
+            historyError instanceof Error ? historyError.message : "history unavailable",
+          );
+          [nextCandles, nextZones] = await Promise.all([
+            fetchCandles(sym),
+            fetchZones(sym, timeframe),
+          ]);
+        }
+      } else {
+        [nextCandles, nextZones] = await Promise.all([
+          fetchCandles(sym),
+          fetchZones(sym, timeframe),
+        ]);
+      }
+      const [nextPositions, nextRisk] = await Promise.all([
         fetchPositions(sym),
         fetchRisk(),
       ]);
@@ -186,7 +215,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [timeframe]);
+  }, [source, timeframe]);
 
   useEffect(() => {
     void load(symbol);
@@ -195,6 +224,7 @@ export default function App() {
   useEffect(() => {
     void fetchHealth().then(setHealth).catch(() => setHealth(null));
     void fetchSymbols().then(setSymbols).catch(() => setSymbols([]));
+    void fetchDataCoverage().then(setCoverage).catch(() => setCoverage([]));
     void Promise.all(
       ["BTCUSDT", "PAXGUSDT"].map(async (sym) => {
         const data = await fetchCandles(sym, 120);
@@ -229,6 +259,15 @@ export default function App() {
   const lastPrice = candles.length ? candles[candles.length - 1].close : 0;
   const firstPrice = candles.length ? candles[0].close : 0;
   const changePct = firstPrice ? ((lastPrice - firstPrice) / firstPrice) * 100 : 0;
+  const backtestCoverage = coverage.find(
+    (item) => item.symbol === symbol && item.timeframe === timeframe,
+  );
+  const backtestStart = backtestCoverage
+    ? new Date(backtestCoverage.start).toISOString().slice(0, 10)
+    : "2024-01-01";
+  const backtestEnd = backtestCoverage
+    ? new Date(backtestCoverage.end).toISOString().slice(0, 10)
+    : "2024-03-31";
 
   const send = async (text?: string) => {
     const message = (text ?? chatInput).trim();
@@ -319,8 +358,8 @@ export default function App() {
       const result = await runBacktest({
         symbol,
         timeframe,
-        start: "2024-01-01",
-        end: "2024-03-31",
+        start: backtestStart,
+        end: backtestEnd,
         initial_equity: risk?.equity ?? 10_000,
         risk_pct: risk?.risk_per_trade_pct ?? 2,
         leverage: risk?.leverage_default ?? 10,
@@ -430,6 +469,23 @@ export default function App() {
           </div>
 
           <div className="sidebar-section">
+            <span className="eyebrow">DATA SOURCE</span>
+            <div className="tf-row">
+              <button className={source === "demo" ? "active" : ""} onClick={() => setSource("demo")}>
+                DEMO
+              </button>
+              <button className={source === "history" ? "active" : ""} onClick={() => setSource("history")}>
+                HISTORY
+              </button>
+            </div>
+            <div className="source-note">
+              {source === "history"
+                ? "Binance Vision · local Parquet"
+                : "Synthetic demo · no market connection"}
+            </div>
+          </div>
+
+          <div className="sidebar-section">
             <span className="eyebrow">CONTEXT MATRIX</span>
             <div className="context-list">
               <ContextRow label="W1" state="BULL" tone="bull" />
@@ -477,7 +533,9 @@ export default function App() {
                 <div className="price-line">
                   <strong>{lastPrice ? priceFor(symbol, lastPrice) : "—"}</strong>
                   <span className={changePct >= 0 ? "positive" : "negative"}>{pct(changePct)}</span>
-                  <span className="muted">demo synthetic data</span>
+                  <span className="muted">
+                    {source === "history" ? "Binance Vision history" : "demo synthetic data"}
+                  </span>
                 </div>
               </div>
               <div className="chart-tools">
@@ -491,6 +549,12 @@ export default function App() {
               <div className="error-banner">
                 API недоступен: {error}. Запустите `uvicorn structurebreak_api.main:app --reload`.
                 <button onClick={() => void load(symbol)}>Retry</button>
+              </div>
+            )}
+            {sourceError && (
+              <div className="error-banner">
+                История недоступна: {sourceError}. Показываю demo. Скачайте данные командой
+                `python -m structurebreak_data.cli download`.
               </div>
             )}
             <div className="chart-footer">
@@ -534,7 +598,7 @@ export default function App() {
               <div className="form-grid">
                 <label>Symbol<input value={symbol} readOnly /></label>
                 <label>Timeframe<input value={timeframe} readOnly /></label>
-                <label>Range<input value="2024-01-01 → 2024-03-31" readOnly /></label>
+                <label>Range<input value={`${backtestStart} → ${backtestEnd}`} readOnly /></label>
                 <label>Risk / trade<input value={`${risk?.risk_per_trade_pct ?? 2}%`} readOnly /></label>
               </div>
               <div className="backtest-actions">
@@ -596,20 +660,41 @@ export default function App() {
 
           {tab === "data" && (
             <section className="zones-grid">
-              {["BTCUSDT", "PAXGUSDT"].map((item) => (
-                <article className="panel-card" key={item}>
+              {coverage.length === 0 && (
+                <article className="panel-card">
                   <span className="eyebrow">BINANCE VISION</span>
-                  <h3>{item} · 1m → 1w</h3>
+                  <h3>Локальных данных нет</h3>
                   <p className="muted">
-                    Parquet + DuckDB. Загрузчик поддерживает monthly/daily klines, checksum и
-                    контроль пропусков. UI-загрузчик будет подключён к Taskiq.
+                    Скачайте историю:{" "}
+                    <code>python -m structurebreak_data.cli download --symbol BTCUSDT --timeframe 1h --start 2024-01 --end 2024-03</code>
+                  </p>
+                </article>
+              )}
+              {coverage.map((item) => (
+                <article className="panel-card" key={`${item.symbol}-${item.timeframe}`}>
+                  <span className="eyebrow">BINANCE VISION · LOCAL</span>
+                  <h3>{item.symbol} · {item.timeframe}</h3>
+                  <p className="muted">
+                    {item.rows.toLocaleString("en-US")} rows · {item.files} monthly files
                   </p>
                   <div className="data-meta">
-                    <span>source: data.binance.vision</span>
-                    <span>status: demo</span>
+                    <span>{new Date(item.start).toISOString().slice(0, 10)}</span>
+                    <span>→ {new Date(item.end).toISOString().slice(0, 10)}</span>
                   </div>
                 </article>
               ))}
+              <article className="panel-card">
+                <span className="eyebrow">PIPELINE</span>
+                <h3>Parquet + DuckDB</h3>
+                <p className="muted">
+                  Загрузчик поддерживает monthly/daily klines, checksum и контроль пропусков.
+                  Следующий шаг — Taskiq-задачи и funding rates.
+                </p>
+                <div className="data-meta">
+                  <span>source: data.binance.vision</span>
+                  <span>storage: local Parquet</span>
+                </div>
+              </article>
             </section>
           )}
 

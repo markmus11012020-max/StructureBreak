@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from structurebreak_backtest.engine import BacktestEngine
-from structurebreak_backtest.models import BacktestConfig, Signal
+from structurebreak_backtest.models import BacktestConfig, FundingEvent, Signal
 from structurebreak_core.models import Candle, Side
 
 START = datetime(2025, 1, 1, tzinfo=UTC)
@@ -86,3 +86,31 @@ def test_pessimistic_intrabar_stop_wins() -> None:
     trade = result.trades[0]
     assert trade.exit_reason in {"stop_loss", "breakeven"}
     assert trade.pnl < 0
+
+
+def test_funding_is_charged_to_long() -> None:
+    candles = [
+        candle(0, 100, 100, 100, 100),
+        candle(1, 100, 100, 100, 100),
+        candle(2, 100, 100, 100, 100),
+        candle(3, 100, 100, 100, 100),
+    ]
+    signal = Signal(
+        symbol="BTCUSDT",
+        direction=Side.LONG,
+        entry_index=1,
+        timestamp=candles[1].timestamp,
+        entry_price=100,
+        stop_price=90,
+        tp1_price=200,
+        tp2_price=250,
+    )
+    funding = [FundingEvent(timestamp=candles[2].timestamp, rate=0.001, interval_hours=8)]
+    config = BacktestConfig(taker_fee_bps=0, slippage_bps=0)
+    without = BacktestEngine(config).run(candles, [signal], symbol="BTCUSDT")
+    with_funding = BacktestEngine(config).run(
+        candles, [signal], symbol="BTCUSDT", funding_events=funding
+    )
+    assert without.trades[0].funding == 0
+    assert with_funding.trades[0].funding < 0
+    assert with_funding.trades[0].pnl < without.trades[0].pnl

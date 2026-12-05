@@ -79,6 +79,8 @@ tests                    unit/integration
 python -m structurebreak_data.cli download --symbol BTCUSDT --timeframe 1h --start 2024-01 --end 2024-03 --data-dir data
 python -m structurebreak_data.cli download --symbol PAXGUSDT --timeframe 1h --start 2025-06 --end 2026-11 --data-dir data
 python -m structurebreak_data.cli inspect --symbol BTCUSDT --timeframe 1h --data-dir data
+python -m structurebreak_data.cli download-funding --symbol BTCUSDT --start 2024-01 --end 2024-03 --data-dir data
+python -m structurebreak_data.cli download-funding --symbol PAXGUSDT --start 2025-06 --end 2026-11 --data-dir data
 ```
 
 ### Baseline backtest

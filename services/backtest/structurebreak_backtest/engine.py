@@ -13,7 +13,7 @@ from structurebreak_core import (
     position_size,
 )
 
-from .models import BacktestConfig, BacktestResult, Signal, Trade
+from .models import BacktestConfig, BacktestResult, FundingEvent, Signal, Trade
 
 
 def generate_structure_signals(
@@ -104,6 +104,7 @@ class BacktestEngine:
         *,
         symbol: str,
         timeframe: str = "1h",
+        funding_events: Sequence[FundingEvent] | None = None,
     ) -> BacktestResult:
         if not candles:
             raise ValueError("candles must not be empty")
@@ -126,7 +127,7 @@ class BacktestEngine:
                     f"max drawdown {current_dd:.2f}% >= {self.config.max_drawdown_pct:.2f}%"
                 )
                 break
-            trade = self._simulate(signal, candles, equity)
+            trade = self._simulate(signal, candles, equity, funding_events)
             if trade is None:
                 continue
             equity += trade.pnl
@@ -180,7 +181,13 @@ class BacktestEngine:
                 return index
         return len(candles) - 1
 
-    def _simulate(self, signal: Signal, candles: Sequence[Candle], equity: float) -> Trade | None:
+    def _simulate(
+        self,
+        signal: Signal,
+        candles: Sequence[Candle],
+        equity: float,
+        funding_events: Sequence[FundingEvent] | None = None,
+    ) -> Trade | None:
         cfg = self.config
         side = signal.direction
         slip = cfg.slippage_bps / 10_000.0
@@ -209,13 +216,28 @@ class BacktestEngine:
         partials: list[dict] = []
         mae_r = 0.0
         mfe_r = 0.0
+        funding_total = 0.0
         risk_per_unit = abs(entry - signal.stop_price)
         exit_time = candles[-1].timestamp
         exit_price = candles[-1].close
         exit_reason = "end_of_data"
 
+        events = sorted(funding_events or [], key=lambda event: event.timestamp)
+        funding_index = 0
+        entry_time = candles[signal.entry_index].timestamp
+        while funding_index < len(events) and events[funding_index].timestamp < entry_time:
+            funding_index += 1
+
         for index in range(signal.entry_index, len(candles)):
             candle = candles[index]
+
+            # Funding is charged when the funding timestamp is reached. Apply it
+            # before intrabar exits (conservative for a paying side).
+            while funding_index < len(events) and events[funding_index].timestamp <= candle.timestamp:
+                event = events[funding_index]
+                direction = 1.0 if side is Side.LONG else -1.0
+                funding_total -= direction * event.rate * entry * remaining
+                funding_index += 1
             if side is Side.LONG:
                 adverse = (candle.low - entry) / risk_per_unit
                 favorable = (candle.high - entry) / risk_per_unit
@@ -294,7 +316,7 @@ class BacktestEngine:
             exit_reason = "end_of_data"
 
         risk_amount = equity * (cfg.risk_pct / 100.0)
-        pnl = realized - fees
+        pnl = realized - fees + funding_total
         return Trade(
             symbol=signal.symbol,
             side=side,
@@ -308,6 +330,7 @@ class BacktestEngine:
             r_multiple=round(pnl / risk_amount, 3) if risk_amount else 0.0,
             exit_reason=exit_reason,
             fees=round(fees, 2),
+            funding=round(funding_total, 2),
             mae_r=round(mae_r, 3),
             mfe_r=round(mfe_r, 3),
             partials=partials,

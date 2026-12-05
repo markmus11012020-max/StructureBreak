@@ -6,8 +6,10 @@ from structurebreak_backtest import (
     BacktestConfig,
     BacktestEngine,
     BacktestResult,
+    FundingEvent,
     generate_structure_signals,
 )
+from structurebreak_data import read_funding
 
 from .data_service import load_candles
 
@@ -32,4 +34,19 @@ def run_local_backtest(
         leverage=leverage,
     )
     signals = generate_structure_signals(candles, symbol, backtest=config)
-    return BacktestEngine(config).run(candles, signals, symbol=symbol, timeframe=timeframe)
+    funding_frame = read_funding(data_dir, symbol, start=start, end=end)
+    funding_events = [
+        FundingEvent(
+            timestamp=row.timestamp.to_pydatetime(),
+            rate=float(row.funding_rate),
+            interval_hours=int(row.funding_interval_hours),
+        )
+        for row in funding_frame.itertuples(index=False)
+    ]
+    return BacktestEngine(config).run(
+        candles,
+        signals,
+        symbol=symbol,
+        timeframe=timeframe,
+        funding_events=funding_events,
+    )

@@ -205,6 +205,7 @@ async def create_backtest(request: BacktestRequest) -> BacktestResponse:
             r_multiple=trade.r_multiple,
             exit_reason=trade.exit_reason,
             fees=trade.fees,
+            funding=trade.funding,
             mae_r=trade.mae_r,
             mfe_r=trade.mfe_r,
         )

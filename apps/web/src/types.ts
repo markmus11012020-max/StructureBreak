@@ -140,6 +140,15 @@ export interface BacktestResult {
   trades: BacktestTrade[];
 }
 
+export interface DataCoverage {
+  symbol: string;
+  timeframe: string;
+  files: number;
+  rows: number;
+  start: string;
+  end: string;
+}
+
 export interface Approval {
   id: string;
   action: string;

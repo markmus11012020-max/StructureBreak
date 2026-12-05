@@ -26,6 +26,13 @@ class BacktestConfig:
     max_daily_loss_pct: float = 10.0
 
 
+@dataclass(frozen=True)
+class FundingEvent:
+    timestamp: datetime
+    rate: float
+    interval_hours: int = 8
+
+
 @dataclass
 class Signal:
     symbol: str
@@ -54,6 +61,7 @@ class Trade:
     r_multiple: float
     exit_reason: str
     fees: float
+    funding: float = 0.0
     mae_r: float = 0.0
     mfe_r: float = 0.0
     partials: list[dict] = field(default_factory=list)

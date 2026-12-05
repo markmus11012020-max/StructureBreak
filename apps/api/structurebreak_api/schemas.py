@@ -238,6 +238,7 @@ class BacktestTradeOut(BaseModel):
     r_multiple: float
     exit_reason: str
     fees: float
+    funding: float = 0.0
     mae_r: float
     mfe_r: float
 
