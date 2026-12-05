@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -31,6 +32,22 @@ def _build_channels() -> list[Any]:
 
 
 async def deliver_pending(session: AsyncSession, limit: int = 20) -> int:
+    now = utcnow()
+    stale_result = await session.execute(
+        select(NotificationOutbox).where(NotificationOutbox.status == "pending")
+    )
+    stale = 0
+    for row in stale_result.scalars():
+        age = now - row.created_at
+        max_age = timedelta(minutes=30) if row.event == "signal" else timedelta(hours=6)
+        if age > max_age:
+            row.status = "expired"
+            row.last_error = "stale"
+            stale += 1
+    if stale:
+        await session.commit()
+        logger.info("marked %s stale notifications as expired", stale)
+
     channels = _build_channels()
     if not channels:
         return 0
