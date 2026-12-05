@@ -138,6 +138,7 @@ ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak 
 - События пишутся в `events` и `notification_outbox`.
 - `paper-worker` каждые 60 секунд отправляет pending-уведомления в Telegram/VK.
 - Если токены не заданы, очередь остаётся pending и ничего не отправляется.
+- Проверка из cockpit: **Settings → Тест TG/VK** (при настроенных токенах).
 - Проверка: `docker compose exec -T db psql -U structurebreak -d structurebreak -c "SELECT status, count(*) FROM notification_outbox GROUP BY status;"`
 
 ## Откат
