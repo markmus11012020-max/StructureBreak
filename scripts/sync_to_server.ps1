@@ -32,7 +32,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $remote = "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && rm -f /tmp/structurebreak-src.tgz && cd /opt/structurebreak && docker compose up -d --build $Services"
 if ($Verify) {
-  $remote += " && bash scripts/verify_prod.sh"
+  $remote += " && bash scripts/verify_prod.sh && bash scripts/check_env_bots.sh"
 }
 
 ssh structurebreak $remote
