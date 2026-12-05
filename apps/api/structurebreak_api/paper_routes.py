@@ -123,7 +123,11 @@ async def reset(
 ) -> PaperStateOut:
     if not request.confirm:
         raise HTTPException(status_code=400, detail="reset requires confirm=true")
-    await reset_account(session, user.tenant_id)
+    await reset_account(
+        session,
+        user.tenant_id,
+        request.initial_equity if request.initial_equity is not None else 10_000.0,
+    )
     return PaperStateOut(**await paper_state(session, user.tenant_id))
 
 

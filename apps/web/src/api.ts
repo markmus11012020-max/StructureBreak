@@ -212,8 +212,14 @@ export async function fetchPaperEvents(limit = 40): Promise<PaperEvent[]> {
   return getJson<PaperEvent[]>(`/api/v1/paper/events?limit=${limit}`);
 }
 
-export async function resetPaper(confirm = false): Promise<PaperState> {
-  return postJson<PaperState>("/api/v1/paper/reset", { confirm });
+export async function resetPaper(
+  confirm = false,
+  initialEquity?: number,
+): Promise<PaperState> {
+  return postJson<PaperState>("/api/v1/paper/reset", {
+    confirm,
+    initial_equity: initialEquity ?? null,
+  });
 }
 
 export async function sendChat(

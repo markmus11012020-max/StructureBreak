@@ -942,13 +942,15 @@ async def kill_switch(
     return {"status": "accepted", "closed": closed, "rejected": rejected}
 
 
-async def reset_account(session: AsyncSession, tenant_id: str) -> None:
+async def reset_account(
+    session: AsyncSession, tenant_id: str, initial_equity: float = 10_000.0
+) -> None:
     account = await get_or_create_account(session, tenant_id)
     await session.execute(delete(PaperTrade).where(PaperTrade.account_id == account.id))
     await session.execute(delete(PaperPosition).where(PaperPosition.account_id == account.id))
     await session.execute(delete(PaperApproval).where(PaperApproval.account_id == account.id))
-    account.initial_equity = 10_000.0
-    account.peak_equity = 10_000.0
+    account.initial_equity = initial_equity
+    account.peak_equity = initial_equity
     account.is_running = False
     account.halted = False
     account.halt_reason = ""

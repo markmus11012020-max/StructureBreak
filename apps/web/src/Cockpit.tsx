@@ -187,6 +187,8 @@ export default function Cockpit({
   const [riskInput, setRiskInput] = useState("2");
   const [leverageInput, setLeverageInput] = useState("10");
   const [rrInput, setRrInput] = useState("2");
+  const [initialEquityInput, setInitialEquityInput] = useState("10000");
+  const [timeframeInput, setTimeframeInput] = useState("1h");
   const [health, setHealth] = useState<Health | null>(null);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [watch, setWatch] = useState<Record<string, { price: number; change: number }>>({});
@@ -305,9 +307,18 @@ export default function Cockpit({
     setRiskInput(String(paper.account.risk_pct));
     setLeverageInput(String(paper.account.leverage));
     setRrInput(String(paper.account.rr));
+    setInitialEquityInput(String(paper.account.initial_equity));
+    setTimeframeInput(paper.account.timeframe);
     // Only sync when the account is first loaded or settings change elsewhere.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paper?.account.id, paper?.account.risk_pct, paper?.account.leverage, paper?.account.rr]);
+  }, [
+    paper?.account.id,
+    paper?.account.risk_pct,
+    paper?.account.leverage,
+    paper?.account.rr,
+    paper?.account.initial_equity,
+    paper?.account.timeframe,
+  ]);
 
   const load = useCallback(async (sym: string) => {
     const started = performance.now();
@@ -553,15 +564,39 @@ export default function Cockpit({
       setToast("RR должен быть 1–5");
       return;
     }
+    if (!["15m", "1h", "4h"].includes(timeframeInput)) {
+      setToast("Timeframe должен быть 15m, 1h или 4h");
+      return;
+    }
     await runPaperAction(
-      () => updatePaperSettings({ risk_pct: riskPct, leverage, rr }),
+      () =>
+        updatePaperSettings({
+          risk_pct: riskPct,
+          leverage,
+          rr,
+          timeframe: timeframeInput,
+        }),
       "Настройки paper engine сохранены",
     );
   };
 
   const onResetPaper = async () => {
-    if (!window.confirm("Сбросить paper-счёт? Все виртуальные сделки будут удалены.")) return;
-    await runPaperAction(() => resetPaper(true), "Paper-счёт сброшен");
+    const initialEquity = Number(initialEquityInput);
+    if (!Number.isFinite(initialEquity) || initialEquity < 100 || initialEquity > 1_000_000) {
+      setToast("Paper equity должен быть 100–1 000 000 USDT");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Сбросить paper-счёт на ${moneyFmt.format(initialEquity)}? Все виртуальные сделки будут удалены.`,
+      )
+    ) {
+      return;
+    }
+    await runPaperAction(
+      () => resetPaper(true, initialEquity),
+      "Paper-счёт сброшен",
+    );
   };
 
   const onPaperFlatten = async () => {
@@ -1193,6 +1228,14 @@ export default function Cockpit({
               </p>
               <div className="settings-grid">
                 <label>
+                  Paper equity, USDT
+                  <input
+                    inputMode="decimal"
+                    value={initialEquityInput}
+                    onChange={(event) => setInitialEquityInput(event.target.value)}
+                  />
+                </label>
+                <label>
                   Risk / trade, %
                   <input
                     inputMode="decimal"
@@ -1218,7 +1261,14 @@ export default function Cockpit({
                 </label>
                 <label>
                   Timeframe
-                  <input value={account?.timeframe.toUpperCase() ?? "1H"} readOnly />
+                  <select
+                    value={timeframeInput}
+                    onChange={(event) => setTimeframeInput(event.target.value)}
+                  >
+                    <option value="15m">15m</option>
+                    <option value="1h">1h</option>
+                    <option value="4h">4h</option>
+                  </select>
                 </label>
               </div>
               <div className="button-row">

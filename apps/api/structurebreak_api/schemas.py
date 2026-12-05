@@ -253,6 +253,7 @@ class PaperSettingsRequest(BaseModel):
 
 class PaperResetRequest(BaseModel):
     confirm: bool = False
+    initial_equity: float | None = Field(default=None, ge=100.0, le=1_000_000.0)
 
 
 class DataCoverageOut(BaseModel):

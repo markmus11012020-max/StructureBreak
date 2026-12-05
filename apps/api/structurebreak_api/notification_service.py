@@ -82,6 +82,8 @@ async def deliver_pending(session: AsyncSession, limit: int = 20) -> int:
         else:
             row.status = "sent"
             row.sent_at = utcnow()
+            if errors:
+                row.last_error = "; ".join(str(error) for error in errors)[:1000]
             sent += 1
     await session.commit()
 
