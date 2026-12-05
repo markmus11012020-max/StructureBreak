@@ -95,17 +95,37 @@ python -m structurebreak_data.cli download-funding --symbol PAXGUSDT --start 202
 ### Auth / multi-tenant
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/auth/register \
+curl -c cookies.txt -X POST http://localhost:8000/api/v1/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"owner@example.com","password":"secret123","tenant_name":"Owner"}'
 
-curl -X POST http://localhost:8000/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"owner@example.com","password":"secret123"}'
+curl -b cookies.txt http://localhost:8000/api/v1/auth/me
 ```
 
-JWT возвращается в `access_token`; `/api/v1/auth/me` проверяет токен.
+При входе API устанавливает HttpOnly cookie `sb_access_token`; JWT также
+возвращается в `access_token` для API-клиентов и ботов.
 TOTP включается, если при регистрации передан `totp_secret`.
+Первый аккаунт можно создать всегда; после этого регистрация управляется
+`ALLOW_PUBLIC_REGISTRATION` и `MAX_TENANTS`.
+
+### Production: aillix.tech
+
+1. A-записи DNS:
+   - `@` → IP токийского сервера;
+   - `www` → IP токийского сервера.
+2. На сервере:
+   ```bash
+   cp .env.example .env
+   # заполнить секреты, домен, пароль БД
+   # SESSION_COOKIE_SECURE=true
+   # ALLOW_PUBLIC_REGISTRATION=false после создания первого аккаунта
+   docker compose up -d --build
+   ```
+3. Открыть `https://aillix.tech` — Caddy выпустит Let's Encrypt TLS автоматически.
+4. Первый пользователь регистрируется через экран входа, затем регистрация закрывается.
+
+Порты 80/443 открыты для Caddy. Web-контейнер слушает только `127.0.0.1:5173`
+и доступен снаружи только через Caddy.
 
 ### Боты
 

@@ -64,6 +64,26 @@ async def test_register_login_and_me(client: AsyncClient) -> None:
     assert wrong.status_code == 401
 
 
+async def test_cookie_session_and_logout(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "cookie@example.com", "password": "secret123"},
+    )
+    assert response.status_code == 200
+    assert client.cookies.get("sb_access_token")
+
+    me = await client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["email"] == "cookie@example.com"
+
+    logout = await client.post("/api/v1/auth/logout")
+    assert logout.status_code == 200
+    assert not client.cookies.get("sb_access_token")
+
+    after_logout = await client.get("/api/v1/auth/me")
+    assert after_logout.status_code == 401
+
+
 async def test_tenant_limit_and_totp(client: AsyncClient) -> None:
     for index in range(3):
         response = await client.post(

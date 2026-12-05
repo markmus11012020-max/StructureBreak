@@ -1,3 +1,17 @@
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: string;
+  tenant_id: string;
+  tenant_name: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+}
+
 export interface Candle {
   time: number;
   open: number;

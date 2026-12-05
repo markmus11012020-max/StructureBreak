@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 import pyotp
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,6 +44,18 @@ class TokenResponse(BaseModel):
     user: UserOut
 
 
+def _set_auth_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key="sb_access_token",
+        value=token,
+        httponly=True,
+        secure=settings.session_cookie_secure,
+        samesite="lax",
+        max_age=settings.jwt_expires_minutes * 60,
+        path="/",
+    )
+
+
 async def _user_out(session: AsyncSession, user: User) -> UserOut:
     tenant = await session.get(Tenant, user.tenant_id)
     return UserOut(
@@ -58,11 +70,14 @@ async def _user_out(session: AsyncSession, user: User) -> UserOut:
 @router.post("/register", response_model=TokenResponse)
 async def register(
     request: RegisterRequest,
+    response: Response,
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
-    if not settings.allow_public_registration:
-        raise HTTPException(status_code=403, detail="public registration is disabled")
     tenant_count = await session.scalar(select(func.count()).select_from(Tenant))
+    # First-run bootstrap is always allowed; after that registration is
+    # controlled by ALLOW_PUBLIC_REGISTRATION and MAX_TENANTS.
+    if not settings.allow_public_registration and (tenant_count or 0) > 0:
+        raise HTTPException(status_code=403, detail="public registration is disabled")
     if (tenant_count or 0) >= settings.max_tenants:
         raise HTTPException(status_code=409, detail="maximum number of tenants reached")
     email = request.email.strip().lower()
@@ -89,8 +104,10 @@ async def register(
     session.add(user)
     await session.commit()
     await session.refresh(user)
+    token = create_access_token(user)
+    _set_auth_cookie(response, token)
     return TokenResponse(
-        access_token=create_access_token(user),
+        access_token=token,
         user=await _user_out(session, user),
     )
 
@@ -98,6 +115,7 @@ async def register(
 @router.post("/login", response_model=TokenResponse)
 async def login(
     request: LoginRequest,
+    response: Response,
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
     email = request.email.strip().lower()
@@ -111,10 +129,18 @@ async def login(
             raise HTTPException(status_code=401, detail="totp_required")
         if not pyotp.TOTP(user.totp_secret).verify(request.totp_code, valid_window=1):
             raise HTTPException(status_code=401, detail="invalid totp code")
+    token = create_access_token(user)
+    _set_auth_cookie(response, token)
     return TokenResponse(
-        access_token=create_access_token(user),
+        access_token=token,
         user=await _user_out(session, user),
     )
+
+
+@router.post("/logout")
+async def logout(response: Response) -> dict[str, str]:
+    response.delete_cookie("sb_access_token", path="/")
+    return {"status": "ok"}
 
 
 @router.get("/me", response_model=UserOut)

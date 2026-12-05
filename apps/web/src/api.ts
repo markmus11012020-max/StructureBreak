@@ -1,6 +1,8 @@
 import type {
   AIChatResponse,
   Approval,
+  AuthResponse,
+  AuthUser,
   BacktestResult,
   Candle,
   DataCoverage,
@@ -14,11 +16,59 @@ import type {
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`);
+  const response = await fetch(`${API_BASE}${path}`, { credentials: "include" });
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`);
   }
   return (await response.json()) as T;
+}
+
+async function postJson<T>(path: string, payload: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let detail = `${response.status} ${response.statusText}`;
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // keep the HTTP status text
+    }
+    throw new Error(detail);
+  }
+  return (await response.json()) as T;
+}
+
+export async function login(email: string, password: string, totpCode?: string): Promise<AuthResponse> {
+  return postJson<AuthResponse>("/api/v1/auth/login", {
+    email,
+    password,
+    totp_code: totpCode || null,
+  });
+}
+
+export async function register(
+  email: string,
+  password: string,
+  tenantName: string,
+): Promise<AuthResponse> {
+  return postJson<AuthResponse>("/api/v1/auth/register", {
+    email,
+    password,
+    tenant_name: tenantName,
+  });
+}
+
+export async function fetchMe(): Promise<AuthUser> {
+  return getJson<AuthUser>("/api/v1/auth/me");
+}
+
+export async function logout(): Promise<void> {
+  await postJson<{ status: string }>("/api/v1/auth/logout", {});
 }
 
 export async function fetchHealth(): Promise<Health> {
@@ -71,6 +121,7 @@ export async function sendChat(
   const response = await fetch(`${API_BASE}/api/v1/ai/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ message, symbol, context }),
   });
   if (!response.ok) {
@@ -91,6 +142,7 @@ export async function runBacktest(params: {
   const response = await fetch(`${API_BASE}/api/v1/backtests`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(params),
   });
   if (!response.ok) {
@@ -113,6 +165,7 @@ export async function createApproval(payload: {
   const response = await fetch(`${API_BASE}/api/v1/approvals`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(payload),
   });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
@@ -126,6 +179,7 @@ export async function decideApproval(
   const response = await fetch(`${API_BASE}/api/v1/approvals/${id}/${decision}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ actor: "owner" }),
   });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
@@ -139,6 +193,7 @@ export async function killSwitch(
   const response = await fetch(`${API_BASE}/api/v1/kill-switch`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ scope, confirm }),
   });
   if (!response.ok) {

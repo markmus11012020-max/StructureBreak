@@ -58,9 +58,26 @@ services:
       dockerfile: apps/web/Dockerfile
     restart: unless-stopped
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       - api
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:-aillix.tech}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@aillix.tech}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
 
   telegram-bot:
     build:
@@ -93,3 +110,5 @@ services:
 volumes:
   pgdata:
   valkeydata:
+  caddy_data:
+  caddy_config:
