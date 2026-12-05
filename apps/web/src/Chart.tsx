@@ -8,19 +8,21 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
-import type { Candle, Zone } from "./types";
+import type { Candle, PaperPosition, Zone } from "./types";
 
 interface ChartProps {
   candles: Candle[];
   zones: Zone[];
+  position?: PaperPosition | null;
 }
 
-export default function Chart({ candles, zones }: ChartProps) {
+export default function Chart({ candles, zones, position }: ChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const positionLinesRef = useRef<IPriceLine[]>([]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -94,6 +96,7 @@ export default function Chart({ candles, zones }: ChartProps) {
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
       priceLinesRef.current = [];
+      positionLinesRef.current = [];
     };
   }, []);
 
@@ -142,6 +145,33 @@ export default function Chart({ candles, zones }: ChartProps) {
       }),
     );
   }, [zones]);
+
+  useEffect(() => {
+    const series = candleSeriesRef.current;
+    if (!series) return;
+    for (const line of positionLinesRef.current) {
+      series.removePriceLine(line);
+    }
+    positionLinesRef.current = [];
+    if (!position) return;
+
+    const levels = [
+      { price: position.entry_price, color: "#e8eef7", title: "ENTRY" },
+      { price: position.stop_price, color: "#ff5c5c", title: "SL" },
+      { price: position.take_profit, color: "#19c37d", title: "TP" },
+      { price: position.liquidation_price, color: "#f5b83d", title: "LIQ" },
+    ].filter((line) => line.price > 0);
+    positionLinesRef.current = levels.map((line) =>
+      series.createPriceLine({
+        price: line.price,
+        color: line.color,
+        lineWidth: 1,
+        lineStyle: 2,
+        axisLabelVisible: true,
+        title: line.title,
+      }),
+    );
+  }, [position]);
 
   return (
     <div className="chart-wrap">

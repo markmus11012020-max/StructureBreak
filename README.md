@@ -39,10 +39,12 @@ Runbook: [docs/runbooks/deploy.md](docs/runbooks/deploy.md), [docs/runbooks/serv
 ### Первый вход
 
 1. Откройте https://aillix.tech.
-2. Нажмите **«Первый запуск? Создать аккаунт»**.
-3. Создайте owner-аккаунт и подключите Binance API (лучше testnet) или пропустите шаг.
-4. После создания первого аккаунта публичная регистрация закрыта.
+2. Войдите под owner-аккаунтом (регистрация закрыта, `ALLOW_PUBLIC_REGISTRATION=false`).
+3. В **Settings** включите 2FA (TOTP).
+4. Binance API уже подключён; ключ хранится зашифрованным в PostgreSQL.
 5. SSH: `ssh structurebreak` (deploy) или `ssh structurebreak-root` (root, key-only).
+
+> Доступ ограничен владельцем: `MAX_TENANTS=1`, чужие регистрации возвращают 403.
 
 ## Быстрый старт (Docker)
 
@@ -90,15 +92,16 @@ tests                    unit/integration
 
 ## Что уже работает
 
-- Загрузка исторических klines Binance Vision (BTCUSDT, PAXGUSDT) в Parquet.
-- Расчёт зон проторговки и профиля объёма (POC/VAH/VAL/HVN/LVN) по 1m–1h данным.
+- Живые данные Binance USDⓈ-M: тикер, klines, зоны, профиль объёма, контекст W1/D1/H4/H1/M15/M5.
 - Детерминированное ядро: свинги, BOS/CHoCH, sweep, конфликт HTF/LTF, confidence, AUTO/HITL/NO_TRADE.
+- **Paper trading worker**: каждые 60 секунд оценивает BTCUSDT и PAXGUSDT, открывает виртуальные сделки по AUTO или создаёт HITL-запрос, ведёт mark/PnL/ликвидацию, закрывает по SL/TP.
+- Paper risk: 2–5% на сделку, плечо 10–15x, RR 1:2/1:3, max 3 позиции, heat 10%, daily loss 10%, drawdown 20%.
+- Cockpit: live BTC/PAXG цена, POC/VAH/VAL, ENTRY/SL/TP/LIQ на графике, paper equity/PnL, HITL approve/reject, kill switch, journal.
+- TOTP 2FA, закрытая регистрация, rate limit логина, HttpOnly cookie, API-only за Caddy.
+- AI assistant: живой контекст ядра; при валидном `LLM_PRIMARY_API_KEY` — интерпретация, иначе детерминированный fallback.
+- Notification outbox для Telegram/VK: события бумаются в БД и отправляются при заданных токенах.
+- Загрузка исторических klines Binance Vision (BTCUSDT, PAXGUSDT) в Parquet.
 - Baseline-бэктест: structural stop, RR 1:2/1:3, fees, slippage, partial TP, risk halt по drawdown.
-- FastAPI: demo/real candles, zones, positions, risk, backtests, AI chat, kill switch, HITL approvals.
-- Auth: регистрация/логин, JWT, bcrypt, TOTP, лимит 3 tenant.
-- React/Vite cockpit: график, зоны, профиль объёма, P&L/ликвидация, risk dashboard, AI-панель, approvals.
-- Binance execution connector (REST, testnet/prod, trade-only).
-- Notification fan-out VK + Telegram.
 
 ### Данные
 
@@ -122,9 +125,25 @@ curl -b cookies.txt http://localhost:8000/api/v1/auth/me
 
 При входе API устанавливает HttpOnly cookie `sb_access_token`; JWT также
 возвращается в `access_token` для API-клиентов и ботов.
-TOTP включается, если при регистрации передан `totp_secret`.
-Первый аккаунт можно создать всегда; после этого регистрация управляется
-`ALLOW_PUBLIC_REGISTRATION` и `MAX_TENANTS`.
+TOTP включается в **Settings** cockpit: `/api/v1/auth/totp/setup`, затем
+`/api/v1/auth/totp/enable`. После включения логин требует `totp_code`.
+Первый аккаунт можно создать только при пустой БД; после этого регистрация
+управляется `ALLOW_PUBLIC_REGISTRATION` и `MAX_TENANTS` (на production — 1 и false).
+
+### Paper trading
+
+Paper worker запускается сервисом `paper-worker` и работает без Binance trade API:
+
+- вход по направлению детерминированного ядра;
+- AUTO — автоматический виртуальный вход при confidence ≥ 0.80;
+- HITL — запрос в cockpit при 0.50 ≤ confidence < 0.80 или конфликте HTF/LTF;
+- SL — recent swing ± 0.5 ATR, TP — 2R/3R;
+- позиция закрывается по SL/TP, вручную или kill switch;
+- все события пишутся в `events` и `notification_outbox`.
+
+Основные endpoints: `GET /api/v1/paper/state`, `POST /api/v1/paper/start`,
+`POST /api/v1/paper/stop`, `POST /api/v1/paper/settings`,
+`POST /api/v1/paper/approvals/{id}/approve`, `POST /api/v1/paper/positions/{id}/close`.
 
 ### Production: aillix.tech
 
@@ -145,16 +164,20 @@ TOTP включается, если при регистрации передан
 Порты 80/443 открыты для Caddy. Web-контейнер слушает только `127.0.0.1:5173`
 и доступен снаружи только через Caddy.
 
-### Боты
+### Боты и уведомления
 
 ```bash
-# в .env: TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_IDS, VK_GROUP_TOKEN, VK_GROUP_ID, VK_ALLOWED_IDS
+# в .env: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_ID, VK_GROUP_TOKEN, VK_ADMIN_ID
 docker compose --profile bots up --build
 ```
 
 Команды: `/status`, `/positions`, `/pnl`, `/approvals`, `/stop`, `/help`.
 Telegram дополнительно поддерживает inline-кнопки подтверждения HITL.
 VK работает через Long Poll API и текстовые команды `/approve <id>`, `/reject <id>`.
+
+Уведомления о paper-событиях складываются в `notification_outbox`. Пока токены
+пусты, сообщения остаются в очереди; после заполнения токенов и перезапуска
+`paper-worker` новые события уходят в Telegram и VK.
 
 ### Baseline backtest
 
@@ -166,7 +189,10 @@ python -m structurebreak_backtest.cli --symbol BTCUSDT --timeframe 1h --data-dir
 
 ## Статус
 
-Проект находится в активной разработке. Следующие шаги: POI/MTF-вход, funding в бэктесте, Taskiq-воркеры, auth/мультитенантность, Telegram/VK-боты, live-testnet, деплой в Токио.
+Paper-trading milestone завершён и задеплоен: live Binance data, детерминированный
+сигнал, HITL, risk controls, paper worker, 2FA, notification outbox. Live execution
+намеренно выключен. Следующие шаги: валидный LLM-ключ, токены Telegram/VK,
+исторические данные на сервере, расширенный POI/MTF-бэктест, затем testnet execution.
 
 ## Дисклеймер
 

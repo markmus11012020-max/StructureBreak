@@ -2138,3 +2138,40 @@ h3 {
   font-family: var(--mono);
   font-size: 10px;
 }
+
+.positions-list-card {
+  padding: 10px;
+}
+
+.position-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.position-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.position-row strong {
+  display: block;
+  margin-bottom: 2px;
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.position-row small {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+
+.position-row button {
+  flex: none;
+  padding: 5px 8px;
+  font-size: 7px;
+}

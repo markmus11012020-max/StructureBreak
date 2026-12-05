@@ -710,6 +710,12 @@ async def _execute_approval(
     if candidate.direction is None:
         return False, "no direction on re-evaluation"
     if candidate.direction != approval.side:
+        approval.status = "rejected"
+        approval.resolved_at = utcnow()
+        approval.payload_json = {
+            **(approval.payload_json or {}),
+            "reject_reason": "setup direction changed",
+        }
         return False, "setup direction changed; new approval required"
     side = Side.LONG if candidate.direction == "long" else Side.SHORT
     metrics = await _metrics(session, account)

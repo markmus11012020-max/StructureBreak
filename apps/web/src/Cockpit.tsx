@@ -115,12 +115,16 @@ function ZoneCard({ zone }: { zone: Zone }) {
     <article className="zone-card">
       <div className="zone-head">
         <div>
-          <span className="eyebrow">CONSOLIDATION ZONE</span>
+          <span className="eyebrow">
+            {zone.kind === "market" ? "MARKET PROFILE · 10D" : "CONSOLIDATION ZONE"}
+          </span>
           <strong>
             {priceFmt.format(zone.low)} — {priceFmt.format(zone.high)}
           </strong>
         </div>
-        <span className="zone-touches">{zone.touches} touches</span>
+        <span className="zone-touches">
+          {zone.kind === "market" ? "240 bars" : `${zone.touches} touches`}
+        </span>
       </div>
       <div className="zone-body">
         <MiniProfile zone={zone} />
@@ -894,7 +898,7 @@ export default function Cockpit({
                 <span className="tool-pill">VP 70%</span>
               </div>
             </div>
-            <Chart candles={candles} zones={zones} />
+            <Chart candles={candles} zones={zones} position={position} />
             {error && (
               <div className="error-banner">
                 API недоступен: {error}. Запустите `uvicorn structurebreak_api.main:app --reload`.
@@ -914,7 +918,7 @@ export default function Cockpit({
               <span>L {candles.length ? priceFmt.format(candles[candles.length - 1].low) : "—"}</span>
               <span>C {candles.length ? priceFmt.format(lastPrice) : "—"}</span>
               <span className="muted">Vol {candles.length ? Math.round(candles[candles.length - 1].volume) : "—"}</span>
-              <span className="muted">POC/VAH/VAL — линии на графике</span>
+              <span className="muted">POC/VAH/VAL · ENTRY/SL/TP</span>
             </div>
           </section>
 
@@ -1340,6 +1344,37 @@ export default function Cockpit({
               </p>
             )}
           </section>
+
+          {positions.length > 1 && (
+            <section className="panel-card positions-list-card">
+              <div className="card-head compact">
+                <span className="eyebrow">OPEN POSITIONS</span>
+                <span className="badge soft">{positions.length}</span>
+              </div>
+              {positions.map((item) => (
+                <div className="position-row" key={item.id}>
+                  <div>
+                    <strong>
+                      {item.symbol} {item.side.toUpperCase()}
+                    </strong>
+                    <small>
+                      {item.qty} @ {priceFmt.format(item.entry_price)} · PnL{" "}
+                      <span className={item.unrealized_pnl >= 0 ? "positive" : "negative"}>
+                        {moneyFmt.format(item.unrealized_pnl)}
+                      </span>
+                    </small>
+                  </div>
+                  <button
+                    className="danger-ghost"
+                    onClick={() => void onClosePaperPosition(item.id)}
+                    disabled={paperBusy}
+                  >
+                    Close
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
 
           <section className="signal-card">
             <div className="card-head compact">

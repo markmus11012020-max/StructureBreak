@@ -45,7 +45,9 @@ cp .env.example .env
 - `JWT_SECRET=...` (сгенерировать)
 - `SECRETS_ENCRYPTION_KEY=...` (Fernet key, сгенерировать и сохранить)
 - `BINANCE_API_KEY` / `BINANCE_API_SECRET` оставить пустыми
-- `TELEGRAM_BOT_TOKEN` / `VK_GROUP_TOKEN` заполнить позже
+- `TELEGRAM_BOT_TOKEN` / `TELEGRAM_ADMIN_ID` / `VK_GROUP_TOKEN` / `VK_ADMIN_ID` заполнить для уведомлений
+- `PAPER_INTERVAL_SECONDS=60` (интервал paper worker)
+- `LLM_PRIMARY_API_KEY` — валидный ключ, иначе AI работает в deterministic fallback
 
 Генерация секретов:
 
@@ -94,7 +96,7 @@ ls -lah /opt/structurebreak-backups
 С локальной машины:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/sync_to_server.ps1
+powershell -ExecutionPolicy Bypass -File scripts/sync_to_server.ps1 -Services "api web paper-worker"
 ```
 
 Или вручную:
@@ -103,10 +105,27 @@ powershell -ExecutionPolicy Bypass -File scripts/sync_to_server.ps1
 # локально
 tar -czf $env:TEMP\structurebreak-src.tgz ...
 scp -i $env:USERPROFILE\.ssh\structurebreak_open $env:TEMP\structurebreak-src.tgz deploy@38.180.147.17:/tmp/
-ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && cd /opt/structurebreak && docker compose up -d --build api web"
+ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && cd /opt/structurebreak && docker compose up -d --build api web paper-worker"
 ```
 
 Для `git pull` нужен read-only GitHub deploy key; пока используется tar/scp.
+
+## Paper worker
+
+- Сервис `paper-worker` запускает `structurebreak_api.paper_worker`.
+- Работает всегда, но новые входы открывает только при `paper_accounts.is_running=true`.
+- Открытые позиции продолжают обслуживаться (mark/PnL/SL/TP) даже после Stop.
+- Логи: `docker compose logs -f paper-worker`.
+- Состояние: таблицы `paper_accounts`, `paper_positions`, `paper_trades`,
+  `paper_approvals`, `notification_outbox`.
+- Чтобы остановить новые входы: cockpit **STOP TRADING** или `POST /api/v1/paper/stop`.
+
+## Уведомления
+
+- События пишутся в `events` и `notification_outbox`.
+- `paper-worker` каждые 60 секунд отправляет pending-уведомления в Telegram/VK.
+- Если токены не заданы, очередь остаётся pending и ничего не отправляется.
+- Проверка: `docker compose exec -T db psql -U structurebreak -d structurebreak -c "SELECT status, count(*) FROM notification_outbox GROUP BY status;"`
 
 ## Откат
 
@@ -121,7 +140,22 @@ docker compose up -d --build
 ```bash
 docker compose ps
 docker compose logs --tail=200 api
+docker compose logs --tail=100 paper-worker
 docker compose logs --tail=100 caddy
 curl -sS https://aillix.tech/health
 ss -tulpn
 ```
+
+Быстрая проверка paper:
+
+```bash
+docker compose exec -T db psql -U structurebreak -d structurebreak -c \
+  "SELECT is_running, halted, last_cycle_at, last_error FROM paper_accounts;"
+docker compose exec -T db psql -U structurebreak -d structurebreak -c \
+  "SELECT symbol, side, status, pnl, reason, closed_at FROM paper_trades ORDER BY closed_at DESC LIMIT 10;"
+docker compose exec -T db psql -U structurebreak -d structurebreak -c \
+  "SELECT event, title, status FROM notification_outbox ORDER BY created_at DESC LIMIT 10;"
+```
+
+> fail2ban может временно блокировать IP при частых SSH-подключениях.
+> Используйте один `ssh` на пачку команд или скрипт, не десятки подряд.
