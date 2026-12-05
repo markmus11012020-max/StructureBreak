@@ -12,6 +12,7 @@ from .binance_routes import router as binance_router
 from .config import get_settings
 from .data_routes import router as data_router
 from .db import init_db
+from .market_routes import router as market_router
 from .routes import router
 from .schemas import HealthOut
 
@@ -36,6 +37,9 @@ app = FastAPI(
     version=settings.app_version,
     description="BOS/CHoCH trading system for Binance USDM futures",
     lifespan=lifespan,
+    docs_url=None if settings.app_env == "production" else "/docs",
+    redoc_url=None,
+    openapi_url=None if settings.app_env == "production" else "/openapi.json",
 )
 
 app.add_middleware(
@@ -51,6 +55,7 @@ app.include_router(data_router)
 app.include_router(approval_router)
 app.include_router(auth_router)
 app.include_router(binance_router)
+app.include_router(market_router)
 
 
 @app.get("/health", response_model=HealthOut)

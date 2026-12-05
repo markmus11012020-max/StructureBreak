@@ -109,6 +109,17 @@ class SymbolOut(BaseModel):
     kind: str = "usdm_perpetual"
 
 
+class TickerOut(BaseModel):
+    symbol: str
+    last_price: float
+    change_pct: float
+    high: float
+    low: float
+    volume: float
+    quote_volume: float
+    timestamp: datetime
+
+
 class DataCoverageOut(BaseModel):
     symbol: str
     timeframe: str

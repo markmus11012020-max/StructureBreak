@@ -14,7 +14,7 @@ $archive = Join-Path $env:TEMP "structurebreak-src.tgz"
 Push-Location $root
 try {
   tar -czf $archive `
-    --exclude=.git --exclude=node_modules --exclude=dist --exclude=data `
+    --exclude=.git --exclude=node_modules --exclude=dist `
     --exclude=.env --exclude=1.txt --exclude=structurebreak.egg-info `
     --exclude=.pytest_cache --exclude=.ruff_cache --exclude=*.mp4 `
     TZ_StructureBreak.md TZ_StructureBreak.pdf README.md pyproject.toml alembic.ini `

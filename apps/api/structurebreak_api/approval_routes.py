@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from structurebreak_hitl import ActionType, ApprovalRequest, ApprovalService, ApprovalStatus
 
+from .auth import get_current_user
 from .schemas import ApprovalCreateRequest, ApprovalDecisionRequest, ApprovalOut
 
-router = APIRouter(prefix="/api/v1/approvals")
+router = APIRouter(
+    prefix="/api/v1/approvals",
+    dependencies=[Depends(get_current_user)],
+)
 service = ApprovalService()
 
 

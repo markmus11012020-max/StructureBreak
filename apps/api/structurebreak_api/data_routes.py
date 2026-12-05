@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from .auth import get_current_user
 from .config import get_settings
 from .data_service import coverage, load_candles, real_zones
 from .schemas import CandleOut, DataCoverageOut, ZoneOut
 
-router = APIRouter(prefix="/api/v1/data")
+router = APIRouter(prefix="/api/v1/data", dependencies=[Depends(get_current_user)])
 settings = get_settings()
 
 

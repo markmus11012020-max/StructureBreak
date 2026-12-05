@@ -171,6 +171,17 @@ export interface BinanceTestResult {
   message: string;
 }
 
+export interface Ticker {
+  symbol: string;
+  last_price: number;
+  change_pct: number;
+  high: number;
+  low: number;
+  volume: number;
+  quote_volume: number;
+  timestamp: string;
+}
+
 export interface DataCoverage {
   symbol: string;
   timeframe: string;

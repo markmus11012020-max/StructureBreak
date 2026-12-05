@@ -3,10 +3,11 @@ from __future__ import annotations
 import time
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from openai import AsyncOpenAI
 from structurebreak_core import StrategyConfig
 
+from .auth import get_current_user
 from .backtest_service import run_local_backtest
 from .config import get_settings
 from .demo import demo_candles, demo_facts, demo_position, demo_zones, symbol_list
@@ -26,7 +27,7 @@ from .schemas import (
     ZoneOut,
 )
 
-router = APIRouter(prefix="/api/v1")
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(get_current_user)])
 settings = get_settings()
 
 SYSTEM_PROMPT = """Ты — ИИ-ассистент торговой системы StructureBreak.

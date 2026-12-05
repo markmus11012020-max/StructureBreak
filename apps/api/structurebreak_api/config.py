@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     binance_fapi_base_url: str = "https://fapi.binance.com"
     binance_fapi_testnet_url: str = "https://testnet.binancefuture.com"
     binance_ws_base_url: str = "wss://fstream.binance.com"
+    market_data_base_url: str = "https://fapi.binance.com"
     binance_api_key: str = ""
     binance_api_secret: str = ""
 

@@ -12,6 +12,7 @@ import type {
   Position,
   Risk,
   SymbolInfo,
+  Ticker,
   Zone,
 } from "./types";
 
@@ -87,6 +88,24 @@ export async function fetchCandles(symbol: string, limit = 420): Promise<Candle[
 
 export async function fetchZones(symbol: string, timeframe = "1h"): Promise<Zone[]> {
   return getJson<Zone[]>(`/api/v1/demo/zones?symbol=${symbol}&timeframe=${timeframe}`);
+}
+
+export async function fetchLiveTicker(symbol: string): Promise<Ticker> {
+  return getJson<Ticker>(`/api/v1/market/ticker?symbol=${symbol}`);
+}
+
+export async function fetchLiveKlines(
+  symbol: string,
+  interval: string,
+  limit = 500,
+): Promise<Candle[]> {
+  return getJson<Candle[]>(
+    `/api/v1/market/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
+  );
+}
+
+export async function fetchLiveZones(symbol: string, interval: string): Promise<Zone[]> {
+  return getJson<Zone[]>(`/api/v1/market/zones?symbol=${symbol}&interval=${interval}`);
 }
 
 export async function fetchDataCoverage(): Promise<DataCoverage[]> {

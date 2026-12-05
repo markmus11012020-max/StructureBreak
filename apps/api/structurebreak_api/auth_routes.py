@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import time
 import uuid
 
 import pyotp
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +16,43 @@ from .models import Tenant, User
 
 router = APIRouter(prefix="/api/v1/auth")
 settings = get_settings()
+
+_LOGIN_WINDOW_SECONDS = 600
+_LOGIN_MAX_FAILURES = 5
+_LOGIN_LOCK_SECONDS = 900
+_login_attempts: dict[str, dict[str, float]] = {}
+
+
+def _login_key(request: Request, email: str) -> str:
+    client = request.client.host if request.client else "unknown"
+    return f"{client}:{email.strip().lower()}"
+
+
+def _login_block_remaining(key: str) -> int:
+    state = _login_attempts.get(key)
+    if not state:
+        return 0
+    now = time.monotonic()
+    if state.get("locked_until", 0) > now:
+        return int(state["locked_until"] - now)
+    if now - state.get("first", now) > _LOGIN_WINDOW_SECONDS:
+        _login_attempts.pop(key, None)
+    return 0
+
+
+def _record_login_failure(key: str) -> None:
+    now = time.monotonic()
+    state = _login_attempts.get(key)
+    if state is None or now - state.get("first", now) > _LOGIN_WINDOW_SECONDS:
+        state = {"first": now, "failures": 0, "locked_until": 0}
+    state["failures"] += 1
+    if state["failures"] >= _LOGIN_MAX_FAILURES:
+        state["locked_until"] = now + _LOGIN_LOCK_SECONDS
+    _login_attempts[key] = state
+
+
+def _clear_login_failures(key: str) -> None:
+    _login_attempts.pop(key, None)
 
 
 class RegisterRequest(BaseModel):
@@ -116,19 +154,34 @@ async def register(
 async def login(
     request: LoginRequest,
     response: Response,
+    http_request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> TokenResponse:
     email = request.email.strip().lower()
+    limit_key = _login_key(http_request, email)
+    remaining = _login_block_remaining(limit_key)
+    if remaining > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"too many login attempts; retry in {remaining} seconds",
+        )
+
     user = await session.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(request.password, user.password_hash):
+        _record_login_failure(limit_key)
         raise HTTPException(status_code=401, detail="invalid email or password")
     if not user.is_active:
+        _record_login_failure(limit_key)
         raise HTTPException(status_code=403, detail="user is inactive")
     if user.totp_secret:
         if not request.totp_code:
+            _record_login_failure(limit_key)
             raise HTTPException(status_code=401, detail="totp_required")
         if not pyotp.TOTP(user.totp_secret).verify(request.totp_code, valid_window=1):
+            _record_login_failure(limit_key)
             raise HTTPException(status_code=401, detail="invalid totp code")
+
+    _clear_login_failures(limit_key)
     token = create_access_token(user)
     _set_auth_cookie(response, token)
     return TokenResponse(

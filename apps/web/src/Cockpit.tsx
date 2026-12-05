@@ -9,6 +9,9 @@ import {
   fetchHealth,
   fetchHistoryCandles,
   fetchHistoryZones,
+  fetchLiveKlines,
+  fetchLiveTicker,
+  fetchLiveZones,
   fetchPositions,
   fetchRisk,
   fetchSymbols,
@@ -28,6 +31,7 @@ import type {
   Position,
   Risk,
   SymbolInfo,
+  Ticker,
   Zone,
 } from "./types";
 
@@ -147,9 +151,10 @@ export default function Cockpit({
 }: CockpitProps) {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("1h");
-  const [source, setSource] = useState<"demo" | "history">("demo");
+  const [source, setSource] = useState<"live" | "history" | "demo">("live");
   const [coverage, setCoverage] = useState<DataCoverage[]>([]);
   const [sourceError, setSourceError] = useState<string | null>(null);
+  const [liveTicker, setLiveTicker] = useState<Ticker | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [position, setPosition] = useState<Position | null>(null);
@@ -167,8 +172,8 @@ export default function Cockpit({
       id: uid(),
       role: "assistant",
       content:
-        "Я на связи. Вижу демо-контекст BTCUSDT: зоны проторговки, профиль объёма и структуру. Спросите про конфликт таймфреймов, ликвидность или риск.",
-      meta: "deterministic facts · demo",
+        "Я на связи. Вижу рыночный контекст BTCUSDT: живые свечи Binance, зоны проторговки и профиль объёма. Спросите про конфликт таймфреймов, ликвидность или риск.",
+      meta: "deterministic facts · binance live",
     },
     {
       id: uid(),
@@ -191,9 +196,26 @@ export default function Cockpit({
     setError(null);
     setSourceError(null);
     try {
-      let nextCandles: Candle[];
-      let nextZones: Zone[];
-      if (source === "history") {
+      let nextCandles: Candle[] = [];
+      let nextZones: Zone[] = [];
+      if (source === "live") {
+        try {
+          [nextCandles, nextZones] = await Promise.all([
+            fetchLiveKlines(sym, timeframe),
+            fetchLiveZones(sym, timeframe),
+          ]);
+          setLiveTicker(await fetchLiveTicker(sym));
+          setSourceError(null);
+        } catch (liveError) {
+          setLiveTicker(null);
+          setCandles([]);
+          setZones([]);
+          setSourceError(
+            liveError instanceof Error ? liveError.message : "Binance LIVE unavailable",
+          );
+        }
+      } else if (source === "history") {
+        setLiveTicker(null);
         try {
           [nextCandles, nextZones] = await Promise.all([
             fetchHistoryCandles(sym, timeframe),
@@ -209,6 +231,7 @@ export default function Cockpit({
           ]);
         }
       } else {
+        setLiveTicker(null);
         [nextCandles, nextZones] = await Promise.all([
           fetchCandles(sym),
           fetchZones(sym, timeframe),
@@ -234,22 +257,60 @@ export default function Cockpit({
     void load(symbol);
   }, [load, symbol]);
 
+  const refreshWatch = useCallback(async () => {
+    const entries = await Promise.all(
+      ["BTCUSDT", "PAXGUSDT"].map(async (sym) => {
+        try {
+          const ticker = await fetchLiveTicker(sym);
+          return [sym, { price: ticker.last_price, change: ticker.change_pct }] as const;
+        } catch {
+          return [sym, { price: 0, change: 0 }] as const;
+        }
+      }),
+    );
+    setWatch(Object.fromEntries(entries));
+  }, []);
+
   useEffect(() => {
     void fetchHealth().then(setHealth).catch(() => setHealth(null));
     void fetchSymbols().then(setSymbols).catch(() => setSymbols([]));
     void fetchDataCoverage().then(setCoverage).catch(() => setCoverage([]));
-    void Promise.all(
-      ["BTCUSDT", "PAXGUSDT"].map(async (sym) => {
-        const data = await fetchCandles(sym, 120);
-        if (data.length === 0) return [sym, { price: 0, change: 0 }] as const;
-        const first = data[0].close;
-        const last = data[data.length - 1].close;
-        return [sym, { price: last, change: ((last - first) / first) * 100 }] as const;
-      }),
-    )
-      .then((entries) => setWatch(Object.fromEntries(entries)))
-      .catch(() => setWatch({}));
-  }, []);
+    void refreshWatch();
+    const timer = window.setInterval(() => void refreshWatch(), 15000);
+    return () => window.clearInterval(timer);
+  }, [refreshWatch]);
+
+  useEffect(() => {
+    if (source !== "live") return;
+    let active = true;
+    const tickerTimer = window.setInterval(async () => {
+      try {
+        const ticker = await fetchLiveTicker(symbol);
+        if (active) setLiveTicker(ticker);
+      } catch {
+        // Keep the last known live ticker; the UI shows the stale indicator.
+      }
+    }, 5000);
+    const chartTimer = window.setInterval(async () => {
+      try {
+        const [nextCandles, nextZones] = await Promise.all([
+          fetchLiveKlines(symbol, timeframe),
+          fetchLiveZones(symbol, timeframe),
+        ]);
+        if (active) {
+          setCandles(nextCandles);
+          setZones(nextZones);
+        }
+      } catch {
+        // Do not substitute synthetic data for a live feed.
+      }
+    }, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(tickerTimer);
+      window.clearInterval(chartTimer);
+    };
+  }, [source, symbol, timeframe]);
 
   const refreshApprovals = async () => {
     try {
@@ -269,9 +330,15 @@ export default function Cockpit({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const lastPrice = candles.length ? candles[candles.length - 1].close : 0;
+  const candleLastPrice = candles.length ? candles[candles.length - 1].close : 0;
   const firstPrice = candles.length ? candles[0].close : 0;
-  const changePct = firstPrice ? ((lastPrice - firstPrice) / firstPrice) * 100 : 0;
+  const candleChangePct = firstPrice
+    ? ((candleLastPrice - firstPrice) / firstPrice) * 100
+    : 0;
+  const lastPrice =
+    source === "live" && liveTicker ? liveTicker.last_price : candleLastPrice;
+  const changePct =
+    source === "live" && liveTicker ? liveTicker.change_pct : candleChangePct;
   const backtestCoverage = coverage.find(
     (item) => item.symbol === symbol && item.timeframe === timeframe,
   );
@@ -496,17 +563,22 @@ export default function Cockpit({
           <div className="sidebar-section">
             <span className="eyebrow">DATA SOURCE</span>
             <div className="tf-row">
-              <button className={source === "demo" ? "active" : ""} onClick={() => setSource("demo")}>
-                DEMO
+              <button className={source === "live" ? "active" : ""} onClick={() => setSource("live")}>
+                LIVE
               </button>
               <button className={source === "history" ? "active" : ""} onClick={() => setSource("history")}>
                 HISTORY
               </button>
+              <button className={source === "demo" ? "active" : ""} onClick={() => setSource("demo")}>
+                DEMO
+              </button>
             </div>
             <div className="source-note">
-              {source === "history"
-                ? "Binance Vision · local Parquet"
-                : "Synthetic demo · no market connection"}
+              {source === "live"
+                ? "Binance USDⓈ-M Futures · live"
+                : source === "history"
+                  ? "Binance Vision · local Parquet"
+                  : "Synthetic demo · no market connection"}
             </div>
           </div>
 
@@ -559,7 +631,11 @@ export default function Cockpit({
                   <strong>{lastPrice ? priceFor(symbol, lastPrice) : "—"}</strong>
                   <span className={changePct >= 0 ? "positive" : "negative"}>{pct(changePct)}</span>
                   <span className="muted">
-                    {source === "history" ? "Binance Vision history" : "demo synthetic data"}
+                    {source === "live"
+                      ? "Binance Futures LIVE"
+                      : source === "history"
+                        ? "Binance Vision history"
+                        : "demo synthetic data"}
                   </span>
                 </div>
               </div>
@@ -578,8 +654,9 @@ export default function Cockpit({
             )}
             {sourceError && (
               <div className="error-banner">
-                История недоступна: {sourceError}. Показываю demo. Скачайте данные командой
-                `python -m structurebreak_data.cli download`.
+                {source === "live"
+                  ? `Binance LIVE недоступен: ${sourceError}. DEMO не подставляется — переключитесь на DEMO для теста.`
+                  : `История недоступна: ${sourceError}. Показываю demo. Скачайте данные командой python -m structurebreak_data.cli download.`}
               </div>
             )}
             <div className="chart-footer">
