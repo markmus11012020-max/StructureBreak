@@ -335,7 +335,7 @@ def build_plan(
         return None, "not enough candles"
     atr_values = atr(candles, 14)
     atr_value = atr_values[-1] if atr_values else max(candles[-1].high - candles[-1].low, 1e-9)
-    window = candles[-30:]
+    window = candles[-12:]
     if side is Side.LONG:
         stop = min(item.low for item in window) - atr_value * 0.5
         if stop >= entry * 0.997:
@@ -821,6 +821,7 @@ async def run_cycle(session: AsyncSession, account: PaperAccount) -> None:
         account.last_cycle_at = utcnow()
         return
 
+    cycle_error: str | None = None
     for symbol in SYMBOLS:
         positions = await _open_positions(session, account.id)
         if any(item.symbol == symbol for item in positions):
@@ -830,7 +831,7 @@ async def run_cycle(session: AsyncSession, account: PaperAccount) -> None:
         try:
             evaluated = await _evaluate(symbol, account.timeframe)
         except Exception as exc:  # noqa: BLE001
-            account.last_error = f"{symbol}: {type(exc).__name__}"
+            cycle_error = f"{symbol}: {type(exc).__name__}"
             continue
         if evaluated is None:
             continue
@@ -854,7 +855,7 @@ async def run_cycle(session: AsyncSession, account: PaperAccount) -> None:
             facts=candidate.facts,
         )
         if plan is None:
-            account.last_error = f"{symbol}: {error}"
+            cycle_error = f"{symbol}: {error}"
             continue
         if candidate.decision is Decision.HITL:
             await _create_approval(session, account, candidate, entry, plan)
@@ -873,7 +874,7 @@ async def run_cycle(session: AsyncSession, account: PaperAccount) -> None:
     metrics = await _metrics(session, account)
     account.peak_equity = max(_dec(account.peak_equity), metrics["equity"])
     account.last_cycle_at = utcnow()
-    account.last_error = None
+    account.last_error = cycle_error
 
 
 async def kill_switch(
