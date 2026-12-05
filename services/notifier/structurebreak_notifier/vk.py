@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import secrets
+
 import httpx
 
 from .base import Notification
@@ -28,7 +30,7 @@ class VKNotifier:
                     "v": self.api_version,
                     "peer_id": self.peer_id,
                     "message": text,
-                    "random_id": 0,
+                    "random_id": secrets.randbelow(2_147_483_647) + 1,
                 },
             )
             response.raise_for_status()

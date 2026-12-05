@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import get_current_user
+from .config import get_settings
 from .db import get_session
-from .models import Event, User
+from .models import Event, NotificationOutbox, User
 from .paper_service import (
     close_position_manual,
     decide_approval,
@@ -19,6 +22,7 @@ from .paper_service import (
 from .schemas import PaperResetRequest, PaperSettingsRequest, PaperStateOut
 
 router = APIRouter(prefix="/api/v1/paper", dependencies=[Depends(get_current_user)])
+settings = get_settings()
 
 
 @router.get("/state", response_model=PaperStateOut)
@@ -46,7 +50,7 @@ async def stop(
 
 
 @router.post("/settings", response_model=PaperStateOut)
-async def settings(
+async def update_paper_settings(
     request: PaperSettingsRequest,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
@@ -156,3 +160,30 @@ async def events(
         }
         for item in result.scalars()
     ]
+
+
+@router.post("/notifications/test")
+async def test_notification(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, str]:
+    if not (
+        (settings.telegram_bot_token and settings.telegram_admin_id)
+        or (settings.vk_group_token and settings.vk_admin_id)
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Telegram/VK notifications are not configured",
+        )
+    row = NotificationOutbox(
+        id=str(uuid.uuid4()),
+        tenant_id=user.tenant_id,
+        event="test",
+        title="StructureBreak: тест уведомлений",
+        body="Проверка Telegram/VK. Paper engine работает, live execution выключен.",
+        severity="info",
+        status="pending",
+    )
+    session.add(row)
+    await session.commit()
+    return {"status": "queued", "id": row.id}

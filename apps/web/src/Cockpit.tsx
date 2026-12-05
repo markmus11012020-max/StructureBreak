@@ -27,6 +27,7 @@ import {
   resetPaper,
   runBacktest,
   sendChat,
+  sendTestNotification,
   setupTotp,
   startPaper,
   stopPaper,
@@ -723,6 +724,15 @@ export default function Cockpit({
     }
   };
 
+  const onTestNotification = async () => {
+    try {
+      await sendTestNotification();
+      setToast("Тест уведомления поставлен в очередь");
+    } catch (exc) {
+      setToast(exc instanceof Error ? exc.message : "notification test failed");
+    }
+  };
+
   const onKillSwitch = async () => {
     if (!window.confirm("Остановить новые входы? Открытые позиции останутся под управлением.")) {
       return;
@@ -1395,6 +1405,18 @@ export default function Cockpit({
                 <button className="danger-ghost" onClick={() => void onResetPaper()} disabled={paperBusy}>
                   Сбросить счёт
                 </button>
+                <button
+                  className="ghost-button"
+                  onClick={() => void onTestNotification()}
+                  disabled={!health?.notifications_configured}
+                  title={
+                    health?.notifications_configured
+                      ? "Отправить тест в Telegram/VK"
+                      : "Сначала задайте TELEGRAM_BOT_TOKEN/TELEGRAM_ADMIN_ID или VK_GROUP_TOKEN/VK_ADMIN_ID"
+                  }
+                >
+                  Тест TG/VK
+                </button>
               </div>
               <p className="muted">
                 Текущий equity: {account ? moneyFmt.format(account.equity) : "—"} · heat{" "}
@@ -1855,6 +1877,7 @@ export default function Cockpit({
         <span>latency: {latency} ms</span>
         <span>DB: {health?.database ? "connected" : "demo fallback"}</span>
         <span>LLM: {health?.llm_configured ? "configured" : "not configured"}</span>
+        <span>notify: {health?.notifications_configured ? "TG/VK on" : "not configured"}</span>
         <span>market: Binance USDⓈ-M live · paper execution</span>
         <span className="statusbar-right">v0.1.0 · UTC {new Date().toISOString().slice(11, 19)}</span>
       </footer>

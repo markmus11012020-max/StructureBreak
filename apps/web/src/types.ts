@@ -97,6 +97,7 @@ export interface Health {
   environment: string;
   database: boolean;
   llm_configured: boolean;
+  notifications_configured: boolean;
 }
 
 export interface SymbolInfo {

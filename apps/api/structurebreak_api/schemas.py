@@ -14,6 +14,7 @@ class HealthOut(BaseModel):
     environment: str
     database: bool
     llm_configured: bool
+    notifications_configured: bool = False
 
 
 class CandleOut(BaseModel):

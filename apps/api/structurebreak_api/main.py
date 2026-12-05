@@ -89,6 +89,10 @@ async def health() -> HealthOut:
         environment=settings.app_env,
         database=_db_ready,
         llm_configured=settings.llm_configured,
+        notifications_configured=bool(
+            (settings.telegram_bot_token and settings.telegram_admin_id)
+            or (settings.vk_group_token and settings.vk_admin_id)
+        ),
     )
 
 
