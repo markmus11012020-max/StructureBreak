@@ -583,9 +583,11 @@ async def _mark_and_exit(
         position.unrealized_pnl_pct = pnl / margin * 100.0
 
 
-async def _htf_state(symbol: str, config: StrategyConfig) -> TimeframeState | None:
+async def _htf_state(
+    symbol: str, config: StrategyConfig, timeframe: str = "4h"
+) -> TimeframeState | None:
     try:
-        candles = await fetch_klines(symbol, "4h", 200)
+        candles = await fetch_klines(symbol, timeframe, 200)
     except Exception:  # noqa: BLE001 - market data failure must not crash the cycle
         return None
     if len(candles) < 30:
@@ -593,7 +595,7 @@ async def _htf_state(symbol: str, config: StrategyConfig) -> TimeframeState | No
     structure = analyze_structure(candles, config)
     last_event = structure.last_choch or structure.last_bos
     return TimeframeState(
-        timeframe="4h",
+        timeframe=timeframe,
         trend=structure.trend,
         last_event=last_event.type if last_event else None,
         confidence=0.7 if last_event else 0.3,
@@ -606,7 +608,8 @@ async def _evaluate(symbol: str, timeframe: str) -> tuple[Any, list[Candle], flo
     if len(candles) < 60:
         return None
     ticker = await fetch_ticker_route(symbol)
-    htf = await _htf_state(symbol, config)
+    htf_timeframe = "1d" if timeframe == "4h" else "4h"
+    htf = await _htf_state(symbol, config, htf_timeframe)
     if htf is None:
         return None
     structure = analyze_structure(candles, config)

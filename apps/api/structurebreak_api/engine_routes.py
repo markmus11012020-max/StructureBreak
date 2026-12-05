@@ -30,7 +30,10 @@ async def evaluate_market(symbol: str, timeframe: str = "1h"):
         raise HTTPException(status_code=502, detail="no live candles")
     market = await market_context(symbol)
     states = {item.timeframe: _to_state(item) for item in market.states}
-    htf = states.get("4h") or states.get("1h") or states.get("1d")
+    htf_name = {"15m": "4h", "5m": "4h", "1h": "4h", "4h": "1d", "1d": "1w"}.get(
+        timeframe, "4h"
+    )
+    htf = states.get(htf_name) or states.get("4h") or states.get("1d")
     ltf = states.get(timeframe) or states.get("15m") or states.get("5m")
     candidate = StrategyEngine().evaluate(
         candles,
