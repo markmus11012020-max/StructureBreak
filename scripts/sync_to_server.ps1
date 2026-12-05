@@ -4,7 +4,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/sync_to_server.ps1 -Services "api web"
 
 param(
-  [string]$Services = "api web"
+  [string]$Services = "api web",
+  [switch]$Verify
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,7 +30,12 @@ if ($LASTEXITCODE -ne 0) {
   throw "scp failed with exit code $LASTEXITCODE"
 }
 
-ssh structurebreak "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && rm -f /tmp/structurebreak-src.tgz && cd /opt/structurebreak && docker compose up -d --build $Services"
+$remote = "tar -xzf /tmp/structurebreak-src.tgz -C /opt/structurebreak && rm -f /tmp/structurebreak-src.tgz && cd /opt/structurebreak && docker compose up -d --build $Services"
+if ($Verify) {
+  $remote += " && bash scripts/verify_prod.sh"
+}
+
+ssh structurebreak $remote
 if ($LASTEXITCODE -ne 0) {
   throw "remote deploy failed with exit code $LASTEXITCODE"
 }
