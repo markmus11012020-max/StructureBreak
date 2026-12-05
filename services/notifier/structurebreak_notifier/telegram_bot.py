@@ -11,6 +11,7 @@ from .api_client import BotAPIClient
 from .formatting import format_approvals, format_positions, format_status
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+API_TOKEN = os.getenv("BOT_API_TOKEN", "")
 API_URL = os.getenv("BOT_API_BASE_URL", "http://localhost:8000")
 ALLOWED = {
     int(item)
@@ -19,15 +20,25 @@ ALLOWED = {
 }
 
 dp = Dispatcher()
-api = BotAPIClient(API_URL)
+api = BotAPIClient(API_URL, token=API_TOKEN)
 
 
 def allowed(message: Message) -> bool:
     return bool(message.from_user and (not ALLOWED or message.from_user.id in ALLOWED))
 
 
+def allowed_callback(callback: CallbackQuery) -> bool:
+    return bool(
+        callback.from_user and (not ALLOWED or callback.from_user.id in ALLOWED)
+    )
+
+
 async def deny(message: Message) -> None:
     await message.answer("Доступ запрещён. Добавьте ваш Telegram ID в allowlist.")
+
+
+async def deny_callback(callback: CallbackQuery) -> None:
+    await callback.answer("Доступ запрещён", show_alert=True)
 
 
 @dp.message(CommandStart())
@@ -148,6 +159,9 @@ async def stop(message: Message) -> None:
 
 @dp.callback_query(F.data == "status")
 async def status_callback(callback: CallbackQuery) -> None:
+    if not allowed_callback(callback):
+        await deny_callback(callback)
+        return
     health, risk = await asyncio.gather(api.health(), api.risk())
     await callback.message.answer(format_status(health, risk))
     await callback.answer()
@@ -155,12 +169,18 @@ async def status_callback(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data == "positions")
 async def positions_callback(callback: CallbackQuery) -> None:
+    if not allowed_callback(callback):
+        await deny_callback(callback)
+        return
     await callback.message.answer(format_positions(await api.positions()))
     await callback.answer()
 
 
 @dp.callback_query(F.data == "approvals")
 async def approvals_callback(callback: CallbackQuery) -> None:
+    if not allowed_callback(callback):
+        await deny_callback(callback)
+        return
     items = await api.approvals()
     await callback.message.answer(format_approvals(items))
     await callback.answer()
@@ -168,6 +188,9 @@ async def approvals_callback(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data.startswith("approve:"))
 async def approve_callback(callback: CallbackQuery) -> None:
+    if not allowed_callback(callback):
+        await deny_callback(callback)
+        return
     approval_id = (callback.data or "").split(":", 1)[1]
     await api.approve(approval_id, actor=f"tg:{callback.from_user.id}")
     await callback.message.answer(f"HITL {approval_id[:8]} подтверждён.")
@@ -176,6 +199,9 @@ async def approve_callback(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data.startswith("reject:"))
 async def reject_callback(callback: CallbackQuery) -> None:
+    if not allowed_callback(callback):
+        await deny_callback(callback)
+        return
     approval_id = (callback.data or "").split(":", 1)[1]
     await api.reject(approval_id, actor=f"tg:{callback.from_user.id}")
     await callback.message.answer(f"HITL {approval_id[:8]} отклонён.")
@@ -184,6 +210,9 @@ async def reject_callback(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data == "kill:pause")
 async def kill_callback(callback: CallbackQuery) -> None:
+    if not allowed_callback(callback):
+        await deny_callback(callback)
+        return
     result = await api.kill_switch("pause_new_entries")
     await callback.message.answer(f"Kill switch: {result.get('status')} — {result.get('message')}")
     await callback.answer()
@@ -191,6 +220,9 @@ async def kill_callback(callback: CallbackQuery) -> None:
 
 @dp.callback_query(F.data == "kill:cancel")
 async def kill_cancel_callback(callback: CallbackQuery) -> None:
+    if not allowed_callback(callback):
+        await deny_callback(callback)
+        return
     await callback.message.answer("Отменено.")
     await callback.answer()
 
@@ -210,6 +242,8 @@ async def chat(message: Message) -> None:
 async def main() -> None:
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN is empty")
+    if not API_TOKEN:
+        raise SystemExit("BOT_API_TOKEN is empty")
     bot = Bot(token=TOKEN)
     await dp.start_polling(bot)
 

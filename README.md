@@ -172,9 +172,12 @@ Paper worker запускается сервисом `paper-worker` и рабо�
 ### Боты и уведомления
 
 ```bash
-# в .env: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_ID, VK_GROUP_TOKEN, VK_ADMIN_ID
+# в .env: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_ID, VK_GROUP_TOKEN, VK_ADMIN_ID, BOT_API_TOKEN
 docker compose --profile bots up --build
 ```
+
+`BOT_API_TOKEN` — внутренний shared secret для запросов бота к API
+(заголовок `X-Bot-Token`). Сгенерировать: `openssl rand -hex 32`.
 
 Команды: `/status`, `/positions`, `/pnl`, `/approvals`, `/stop`, `/help`.
 Telegram дополнительно поддерживает inline-кнопки подтверждения HITL.

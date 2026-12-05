@@ -15,3 +15,13 @@ async def test_health_and_kill_switch() -> None:
     assert (await client.health())["status"] == "ok"
     result = await client.kill_switch("pause_new_entries")
     assert result["status"] == "accepted"
+
+
+@respx.mock
+async def test_bot_token_header_and_paper_approvals() -> None:
+    route = respx.get("http://bot-api/api/v1/paper/approvals").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+    client = BotAPIClient("http://bot-api", token="test-token")
+    assert await client.approvals() == []
+    assert route.calls[0].request.headers["x-bot-token"] == "test-token"

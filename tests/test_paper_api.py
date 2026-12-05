@@ -4,6 +4,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
+from structurebreak_api import auth as auth_module
 from structurebreak_api.db import get_session
 from structurebreak_api.main import app
 from structurebreak_api.models import Base
@@ -96,3 +97,29 @@ async def test_data_download_validation(client: AsyncClient) -> None:
         json={"symbol": "BTCUSDT", "timeframe": "1h", "start": "2025-01", "end": "2024-01"},
     )
     assert bad_range.status_code == 400
+
+
+async def test_bot_token_auth_and_paper_approvals(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    register = await client.post(
+        "/api/v1/auth/register",
+        json={"email": "bot@example.com", "password": "secret123"},
+    )
+    assert register.status_code == 200
+
+    monkeypatch.setattr(auth_module.settings, "bot_api_token", "test-bot-token")
+    bot_headers = {"X-Bot-Token": "test-bot-token"}
+    state = await client.get("/api/v1/paper/state", headers=bot_headers)
+    assert state.status_code == 200
+    assert state.json()["account"]["equity"] == 10_000
+
+    approvals = await client.get("/api/v1/paper/approvals", headers=bot_headers)
+    assert approvals.status_code == 200
+    assert approvals.json() == []
+
+    client.cookies.clear()
+    wrong = await client.get(
+        "/api/v1/paper/approvals", headers={"X-Bot-Token": "wrong-token"}
+    )
+    assert wrong.status_code == 401

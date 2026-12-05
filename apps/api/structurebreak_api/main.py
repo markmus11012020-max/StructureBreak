@@ -90,8 +90,16 @@ async def health() -> HealthOut:
         database=_db_ready,
         llm_configured=settings.llm_configured,
         notifications_configured=bool(
-            (settings.telegram_bot_token and settings.telegram_admin_id)
-            or (settings.vk_group_token and settings.vk_admin_id)
+            (
+                settings.telegram_bot_token
+                and "CHANGE_ME" not in settings.telegram_bot_token
+                and settings.telegram_admin_id
+            )
+            or (
+                settings.vk_group_token
+                and "CHANGE_ME" not in settings.vk_group_token
+                and settings.vk_admin_id
+            )
         ),
     )
 

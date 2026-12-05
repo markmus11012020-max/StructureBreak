@@ -19,7 +19,7 @@ from .paper_service import (
     set_running,
     update_settings,
 )
-from .schemas import PaperResetRequest, PaperSettingsRequest, PaperStateOut
+from .schemas import PaperApprovalOut, PaperResetRequest, PaperSettingsRequest, PaperStateOut
 
 router = APIRouter(prefix="/api/v1/paper", dependencies=[Depends(get_current_user)])
 settings = get_settings()
@@ -81,6 +81,15 @@ async def close_position(
     if not ok:
         raise HTTPException(status_code=404, detail=message)
     return {"status": "closed", "message": message}
+
+
+@router.get("/approvals", response_model=list[PaperApprovalOut])
+async def list_approvals(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[PaperApprovalOut]:
+    state = await paper_state(session, user.tenant_id)
+    return [PaperApprovalOut(**item) for item in state["approvals"]]
 
 
 @router.post("/approvals/{approval_id}/approve")
@@ -167,10 +176,17 @@ async def test_notification(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, str]:
-    if not (
-        (settings.telegram_bot_token and settings.telegram_admin_id)
-        or (settings.vk_group_token and settings.vk_admin_id)
-    ):
+    tg_ok = bool(
+        settings.telegram_bot_token
+        and "CHANGE_ME" not in settings.telegram_bot_token
+        and settings.telegram_admin_id
+    )
+    vk_ok = bool(
+        settings.vk_group_token
+        and "CHANGE_ME" not in settings.vk_group_token
+        and settings.vk_admin_id
+    )
+    if not (tg_ok or vk_ok):
         raise HTTPException(
             status_code=409,
             detail="Telegram/VK notifications are not configured",

@@ -46,6 +46,7 @@ cp .env.example .env
 - `SECRETS_ENCRYPTION_KEY=...` (Fernet key, сгенерировать и сохранить)
 - `BINANCE_API_KEY` / `BINANCE_API_SECRET` оставить пустыми
 - `TELEGRAM_BOT_TOKEN` / `TELEGRAM_ADMIN_ID` / `VK_GROUP_TOKEN` / `VK_ADMIN_ID` заполнить для уведомлений
+- `BOT_API_TOKEN=...` (internal shared secret для Telegram/VK ботов, заголовок `X-Bot-Token`)
 - `PAPER_INTERVAL_SECONDS=60` (интервал paper worker)
 - `LLM_PRIMARY_API_KEY` — валидный ключ, иначе AI работает в deterministic fallback
 

@@ -11,13 +11,14 @@ from .formatting import format_approvals, format_positions, format_status
 
 VK_API = "https://api.vk.com/method"
 TOKEN = os.getenv("VK_GROUP_TOKEN", "")
+API_TOKEN = os.getenv("BOT_API_TOKEN", "")
 API_URL = os.getenv("BOT_API_BASE_URL", "http://localhost:8000")
 ALLOWED = {
     int(item)
     for item in os.getenv("VK_ALLOWED_IDS", os.getenv("VK_ADMIN_ID", "0")).split(",")
     if item.strip().isdigit() and int(item) > 0
 }
-api = BotAPIClient(API_URL)
+api = BotAPIClient(API_URL, token=API_TOKEN)
 
 
 class VKLongPoll:
@@ -113,6 +114,8 @@ VK_LONG_POLL = VKLongPoll(TOKEN)
 async def main() -> None:
     if not TOKEN:
         raise SystemExit("VK_GROUP_TOKEN is empty")
+    if not API_TOKEN:
+        raise SystemExit("BOT_API_TOKEN is empty")
     await VK_LONG_POLL.run()
 
 

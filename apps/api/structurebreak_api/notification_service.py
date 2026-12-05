@@ -22,11 +22,19 @@ logger = logging.getLogger(__name__)
 def _build_channels() -> list[Any]:
     settings = get_settings()
     channels: list[Any] = []
-    if settings.telegram_bot_token and settings.telegram_admin_id:
+    if (
+        settings.telegram_bot_token
+        and "CHANGE_ME" not in settings.telegram_bot_token
+        and settings.telegram_admin_id
+    ):
         channels.append(
             TelegramNotifier(settings.telegram_bot_token, settings.telegram_admin_id)
         )
-    if settings.vk_group_token and settings.vk_admin_id:
+    if (
+        settings.vk_group_token
+        and "CHANGE_ME" not in settings.vk_group_token
+        and settings.vk_admin_id
+    ):
         channels.append(VKNotifier(settings.vk_group_token, settings.vk_admin_id))
     return channels
 

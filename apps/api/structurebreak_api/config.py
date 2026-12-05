@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_webhook_secret: str = ""
     telegram_admin_id: int = 0
+    bot_api_token: str = ""
 
     vk_group_token: str = ""
     vk_confirmation_token: str = ""
@@ -103,6 +104,10 @@ class Settings(BaseSettings):
     @property
     def llm_configured(self) -> bool:
         return bool(self.llm_primary_api_key and "CHANGE_ME" not in self.llm_primary_api_key)
+
+    @property
+    def bot_api_configured(self) -> bool:
+        return bool(self.bot_api_token and "CHANGE_ME" not in self.bot_api_token)
 
 
 @lru_cache

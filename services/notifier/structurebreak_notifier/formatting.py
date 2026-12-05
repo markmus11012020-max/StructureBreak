@@ -38,9 +38,17 @@ def format_approvals(approvals: list[dict[str, Any]]) -> str:
         return "Нет ожидающих HITL-решений."
     lines = ["Ожидают решения:"]
     for item in approvals:
-        lines.append(
-            f"{item.get('id', '')[:8]} · {item.get('action')} · {item.get('reason', '')}"
-        )
+        if item.get("symbol"):
+            confidence = float(item.get("confidence", 0))
+            reasons = "; ".join(item.get("reasons") or [])
+            lines.append(
+                f"{str(item.get('id', ''))[:8]} · {item.get('symbol')} "
+                f"{str(item.get('side')).upper()} · {confidence:.0%} · {reasons}"
+            )
+        else:
+            lines.append(
+                f"{str(item.get('id', ''))[:8]} · {item.get('action')} · {item.get('reason', '')}"
+            )
     return "\n".join(lines)
 
 

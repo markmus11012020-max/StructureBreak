@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -7,6 +8,7 @@ import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import get_settings
@@ -55,6 +57,22 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: AsyncSession = Depends(get_session),
 ) -> User:
+    bot_header = request.headers.get("x-bot-token")
+    if (
+        bot_header
+        and settings.bot_api_configured
+        and hmac.compare_digest(bot_header, settings.bot_api_token)
+    ):
+        owner = await session.scalar(
+            select(User)
+            .where(User.is_active.is_(True), User.role == "owner")
+            .order_by(User.created_at)
+            .limit(1)
+        )
+        if owner is None:
+            raise HTTPException(status_code=401, detail="owner account not found")
+        return owner
+
     token = (
         credentials.credentials
         if credentials is not None
