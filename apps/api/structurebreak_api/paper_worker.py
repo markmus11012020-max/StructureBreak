@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from .db import get_session_factory, init_db
 from .models import PaperAccount
+from .notification_service import deliver_pending
 from .paper_service import run_cycle
 
 logging.basicConfig(
@@ -40,6 +41,13 @@ async def run_once() -> int:
                     if failed is not None:
                         failed.last_error = f"{type(exc).__name__}: {exc}"[:500]
                         await error_session.commit()
+    try:
+        async with factory() as session:
+            sent = await deliver_pending(session)
+            if sent:
+                logger.info("delivered %s notifications", sent)
+    except Exception:  # noqa: BLE001 - notifications must not kill the worker
+        logger.exception("notification delivery failed")
     return processed
 
 

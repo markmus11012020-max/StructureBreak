@@ -22,7 +22,15 @@ from structurebreak_engine import StrategyEngine
 
 from .market_routes import fetch_klines
 from .market_routes import ticker as fetch_ticker_route
-from .models import Event, PaperAccount, PaperApproval, PaperPosition, PaperTrade, utcnow
+from .models import (
+    Event,
+    NotificationOutbox,
+    PaperAccount,
+    PaperApproval,
+    PaperPosition,
+    PaperTrade,
+    utcnow,
+)
 
 SYMBOLS = ("BTCUSDT", "PAXGUSDT")
 FEE_RATE = 0.0004  # taker fee per side, conservative USDM estimate
@@ -420,6 +428,18 @@ async def _event(
             title=title,
             summary=summary,
             payload=payload or {},
+        )
+    )
+    session.add(
+        NotificationOutbox(
+            id=str(uuid.uuid4()),
+            tenant_id=tenant_id,
+            event=category,
+            title=title,
+            body=summary,
+            severity=severity,
+            symbol=symbol,
+            status="pending",
         )
     )
 
