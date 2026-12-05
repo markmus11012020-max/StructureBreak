@@ -34,6 +34,8 @@ import type {
 interface CockpitProps {
   user: AuthUser;
   onLogout: () => void;
+  binanceConnected: boolean;
+  onOpenBinance: () => void;
 }
 
 const priceFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
@@ -137,7 +139,12 @@ function ContextRow({ label, state, tone }: { label: string; state: string; tone
   );
 }
 
-export default function Cockpit({ user, onLogout }: CockpitProps) {
+export default function Cockpit({
+  user,
+  onLogout,
+  binanceConnected,
+  onOpenBinance,
+}: CockpitProps) {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("1h");
   const [source, setSource] = useState<"demo" | "history">("demo");
@@ -421,6 +428,14 @@ export default function Cockpit({ user, onLogout }: CockpitProps) {
             <span>{user.email}</span>
             <button onClick={onLogout}>Выйти</button>
           </div>
+          <button
+            className={`binance-chip ${binanceConnected ? "connected" : "disconnected"}`}
+            onClick={onOpenBinance}
+            title="Подключение Binance API"
+          >
+            <span className="dot" />
+            BINANCE {binanceConnected ? "ON" : "OFF"}
+          </button>
           <div className={`connection ${error ? "offline" : "online"}`}>
             <span className="dot" />
             {error ? "API OFFLINE" : health?.database ? "LIVE DATA" : "DEMO DATA"}

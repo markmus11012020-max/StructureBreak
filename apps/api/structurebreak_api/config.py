@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-only-change-me"
     jwt_algorithm: str = "HS256"
     jwt_expires_minutes: int = 60
+    secrets_encryption_key: str = ""
     cors_origins: str = "http://localhost:5173,http://localhost:8000"
     session_cookie_secure: bool = False
     allow_public_registration: bool = True

@@ -4,6 +4,8 @@ import type {
   AuthResponse,
   AuthUser,
   BacktestResult,
+  BinanceAccount,
+  BinanceTestResult,
   Candle,
   DataCoverage,
   Health,
@@ -184,6 +186,36 @@ export async function decideApproval(
   });
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   return (await response.json()) as Approval;
+}
+
+export async function fetchBinanceAccounts(): Promise<BinanceAccount[]> {
+  return getJson<BinanceAccount[]>("/api/v1/accounts/binance");
+}
+
+export async function testBinanceAccount(payload: {
+  api_key: string;
+  api_secret: string;
+  testnet: boolean;
+}): Promise<BinanceTestResult> {
+  return postJson<BinanceTestResult>("/api/v1/accounts/binance/test", payload);
+}
+
+export async function connectBinanceAccount(payload: {
+  api_key: string;
+  api_secret: string;
+  testnet: boolean;
+  label?: string;
+}): Promise<BinanceAccount> {
+  return postJson<BinanceAccount>("/api/v1/accounts/binance", payload);
+}
+
+export async function disconnectBinanceAccount(id: string): Promise<{ status: string }> {
+  const response = await fetch(`${API_BASE}/api/v1/accounts/binance/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return (await response.json()) as { status: string };
 }
 
 export async function killSwitch(

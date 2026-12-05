@@ -154,6 +154,23 @@ export interface BacktestResult {
   trades: BacktestTrade[];
 }
 
+export interface BinanceAccount {
+  id: string;
+  label: string;
+  testnet: boolean;
+  masked_api_key: string;
+  permissions_ok: boolean;
+  created_at: string;
+}
+
+export interface BinanceTestResult {
+  status: string;
+  latency_ms: number;
+  can_trade: boolean;
+  can_withdraw: boolean | null;
+  message: string;
+}
+
 export interface DataCoverage {
   symbol: string;
   timeframe: string;

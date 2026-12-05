@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .approval_routes import router as approval_router
 from .auth_routes import router as auth_router
+from .binance_routes import router as binance_router
 from .config import get_settings
 from .data_routes import router as data_router
 from .db import init_db
@@ -49,6 +50,7 @@ app.include_router(router)
 app.include_router(data_router)
 app.include_router(approval_router)
 app.include_router(auth_router)
+app.include_router(binance_router)
 
 
 @app.get("/health", response_model=HealthOut)
